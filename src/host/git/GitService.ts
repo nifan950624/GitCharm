@@ -106,8 +106,16 @@ export class GitService {
   // value after an operation whose watcher event hasn't arrived yet.
 
   private refCache = new Map<string, { fingerprint: string; value: Promise<unknown>; createdAt: number }>();
+  /** Bumped when a pull, fetch or push moves refs, so an in-flight fingerprint from before that cannot be reused. */
+  private cacheEpoch = 0;
   /** Ahead/behind for the current HEAD and upstream tip. A file edit moves neither, so status refreshes reuse it. */
   private aheadBehindCache?: { head: string; upstream: string; ahead: number; behind: number };
+  /**
+   * Set by the workspace manager. A pull or fetch often finishes after the ref watcher has
+   * already published a branch list, and on macOS that watcher sometimes misses the write
+   * entirely — without this the ahead/behind badge stays until the next fetch.
+   */
+  onRefsChanged?: () => void;
   /** `null` until the first status: older git rejects `--no-ahead-behind`, and that walk is what we are avoiding. */
   private statusExtraArgs: string[] | null = null;
   private fingerprintInFlight: Promise<string | null> | null = null;
@@ -163,8 +171,26 @@ export class GitService {
    * caller expects to see.
    */
   private async cachedByRefs<T>(key: string, compute: () => Promise<T>, fingerprint?: Promise<string | null>): Promise<T> {
+    const epoch = this.cacheEpoch;
     fingerprint ??= this.refsFingerprint();
-    return this.cachedWith(key, compute, await fingerprint);
+    const resolved = await fingerprint;
+    // A pull/fetch/push landed while this fingerprint was being taken. It describes the
+    // refs from before the operation, so the cached ahead/behind would stay stale.
+    if (this.cacheEpoch !== epoch) return this.cachedByRefs(key, compute);
+    return this.cachedWith(key, compute, resolved);
+  }
+
+  /** Drop ref-keyed reads and stop sharing a fingerprint that started before the refs moved. */
+  private invalidateRefCache(): void {
+    this.cacheEpoch++;
+    this.refCache.clear();
+    this.aheadBehindCache = undefined;
+    this.fingerprintInFlight = null;
+  }
+
+  private afterRefsChanged(): void {
+    this.invalidateRefCache();
+    this.onRefsChanged?.();
   }
 
   private async cachedWith<T>(key: string, compute: () => Promise<T>, fingerprint: string | null): Promise<T> {
@@ -673,10 +699,9 @@ export class GitService {
           lastCommitDateRelative: tipMetadata.get(name)?.dateRelative,
           lastCommitMessage: tipMetadata.get(name)?.message,
           lastCommitAuthor: tipMetadata.get(name)?.author,
-          // HEAD's counts come from VS Code, which refreshes them as soon as a commit lands; the others from git.
-          aheadBehind: (isHead && head!.upstream && head!.ahead !== undefined && head!.behind !== undefined)
-            ? { ahead: head!.ahead, behind: head!.behind }
-            : tracking.get(name)?.aheadBehind,
+          // `%(upstream:track)` is read with the refs. VS Code's HEAD.ahead/behind lags a pull:
+          // the badge kept the old count until a later fetch refreshed that cache.
+          aheadBehind: tracking.get(name)?.aheadBehind,
         });
       }
 
@@ -1953,14 +1978,18 @@ export class GitService {
     await guardProtectedBranch('push', this.rootPath, remoteBranchName);
     const refspec = `refs/heads/${branchName}:refs/heads/${remoteBranchName}`;
     const vsRepo = await this.remoteVsRepo();
-    if (vsRepo?.state.remotes.some(item => item.name === remote)) {
-      await vsRepo.push(remote, refspec, setUpstream);
-      return;
+    try {
+      if (vsRepo?.state.remotes.some(item => item.name === remote)) {
+        await vsRepo.push(remote, refspec, setUpstream);
+        return;
+      }
+      const args = ['push'];
+      if (setUpstream) args.push('--set-upstream');
+      args.push(remote, refspec);
+      await this.git.raw(args);
+    } finally {
+      this.afterRefsChanged();
     }
-    const args = ['push'];
-    if (setUpstream) args.push('--set-upstream');
-    args.push(remote, refspec);
-    await this.git.raw(args);
   }
 
   /**
@@ -2019,8 +2048,12 @@ export class GitService {
       // Let the original error (with its stderr/gitErrorCode intact) propagate as-is —
       // callers need the raw detail to show an accurate message (e.g. a failing hook's
       // real output), not a string pre-collapsed by formatGitError.
-      await vsRepo.push(targetRemote, branchName, !hasUpstream, forceMode);
-      return 'pushed';
+      try {
+        await vsRepo.push(targetRemote, branchName, !hasUpstream, forceMode);
+        return 'pushed';
+      } finally {
+        this.afterRefsChanged();
+      }
     }
     const tracking = await this.git.raw(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']).catch(() => '');
     const hasUpstream = !!tracking.trim();
@@ -2037,8 +2070,12 @@ export class GitService {
     if (!hasUpstream) args.push('--set-upstream', targetRemote, branchName);
     else if (remote) args.push(remote, branchName);
     if (force) args.push('--force-with-lease');
-    await this.git.raw(args);
-    return 'pushed';
+    try {
+      await this.git.raw(args);
+      return 'pushed';
+    } finally {
+      this.afterRefsChanged();
+    }
   }
 
   /** The checked-out branch's name, or undefined on a detached HEAD. */
@@ -2053,13 +2090,21 @@ export class GitService {
     const vsRepo = await this.remoteVsRepo();
     if (vsRepo) {
       if (!vsRepo.state.HEAD?.upstream) return vscode.l10n.t('No remote tracking branch — skipped');
-      await vsRepo.pull();
-      return vscode.l10n.t('pulled');
+      try {
+        await vsRepo.pull();
+        return vscode.l10n.t('pulled');
+      } finally {
+        this.afterRefsChanged();
+      }
     }
     const tracking = await this.git.raw(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']).catch(() => '');
     if (!tracking.trim()) return vscode.l10n.t('No remote tracking branch — skipped');
-    const result = await this.git.pull();
-    return vscode.l10n.t('{0} files changed, {1} insertions, {2} deletions', result.summary.changes, result.summary.insertions, result.summary.deletions);
+    try {
+      const result = await this.git.pull();
+      return vscode.l10n.t('{0} files changed, {1} insertions, {2} deletions', result.summary.changes, result.summary.insertions, result.summary.deletions);
+    } finally {
+      this.afterRefsChanged();
+    }
   }
 
   /** Pulls the way gitcharm.pullMode says ("ask" only matters where a pull picker is shown: plain pulls merge). */
@@ -2078,8 +2123,12 @@ export class GitService {
   async pullFastForwardOnly(): Promise<string> {
     const tracking = (await this.git.raw(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']).catch(() => '')).trim();
     if (!tracking) return vscode.l10n.t('No remote tracking branch — skipped');
-    await this.git.raw(['pull', '--ff-only']);
-    return vscode.l10n.t('pulled (fast-forward)');
+    try {
+      await this.git.raw(['pull', '--ff-only']);
+      return vscode.l10n.t('pulled (fast-forward)');
+    } finally {
+      this.afterRefsChanged();
+    }
   }
 
   async pullRebase(): Promise<string> {
@@ -2090,21 +2139,33 @@ export class GitService {
       const onto = `${upstream.remote}/${upstream.name}`;
       // Fetch through the git extension so credentials stay with VS Code. Rebase is local;
       // Cursor's API repository has no rebase (issue #141), so that step falls back to git.
-      await vsRepo.fetch();
-      await this.withRebaseStash(() => this.rebaseOnto(onto));
-      return vscode.l10n.t('pulled (rebase)');
+      try {
+        await vsRepo.fetch();
+        await this.withRebaseStash(() => this.rebaseOnto(onto));
+        return vscode.l10n.t('pulled (rebase)');
+      } finally {
+        this.afterRefsChanged();
+      }
     }
     const tracking = (await this.git.raw(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']).catch(() => '')).trim();
     if (!tracking) return vscode.l10n.t('No remote tracking branch — skipped');
-    await this.withRebaseStash(() => this.git.raw(['pull', '--rebase']));
-    return vscode.l10n.t('pulled (rebase)');
+    try {
+      await this.withRebaseStash(() => this.git.raw(['pull', '--rebase']));
+      return vscode.l10n.t('pulled (rebase)');
+    } finally {
+      this.afterRefsChanged();
+    }
   }
 
   async fetchAll(): Promise<void> {
     const prune = vscode.workspace.getConfiguration('gitcharm').get<boolean>('fetchPrune', true);
     const vsRepo = await this.remoteVsRepo();
-    if (vsRepo) { await vsRepo.fetch({ prune }); return; }
-    await this.git.fetch(['--all', ...(prune ? ['--prune'] : [])]);
+    try {
+      if (vsRepo) { await vsRepo.fetch({ prune }); return; }
+      await this.git.fetch(['--all', ...(prune ? ['--prune'] : [])]);
+    } finally {
+      this.afterRefsChanged();
+    }
   }
 
   async checkout(branchName: string, createNew?: boolean, from?: string): Promise<void> {
@@ -2277,7 +2338,11 @@ export class GitService {
   async pullFromRemote(remote: string, branch: string, rebase: boolean): Promise<void> {
     // VS Code API pull() doesn't accept remote/branch args — use simple-git
     const args = rebase ? ['pull', '--rebase', remote, branch] : ['pull', remote, branch];
-    await this.git.raw(args);
+    try {
+      await this.git.raw(args);
+    } finally {
+      this.afterRefsChanged();
+    }
   }
 
   /**
@@ -2286,7 +2351,11 @@ export class GitService {
    * right outcome here — there's no working tree to merge into for a branch that isn't current.
    */
   async pullBranchFastForward(remote: string, remoteBranchName: string, localBranch: string): Promise<void> {
-    await this.git.raw(['fetch', remote, `${remoteBranchName}:${localBranch}`]);
+    try {
+      await this.git.raw(['fetch', remote, `${remoteBranchName}:${localBranch}`]);
+    } finally {
+      this.afterRefsChanged();
+    }
   }
 
   async localBranchExists(branch: string): Promise<boolean> {

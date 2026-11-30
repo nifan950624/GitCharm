@@ -263,7 +263,7 @@ export class WorkspaceGitManager implements vscode.Disposable {
 
         const meta: RepoMeta = { id: repoId, name: folder.name, rootPath: folder.uri.fsPath, color, depth: 0, isWorktree, mainWorktreePath };
         this.repoMetas.set(repoId, meta);
-        this.repos.set(repoId, new GitService(repoId, folder.uri.fsPath));
+        this.repos.set(repoId, this.createRepo(repoId, folder.uri.fsPath));
         this.setupWatcher(folder.uri.fsPath, repoId);
         this.discoverSubmodules(folder.uri.fsPath, repoId, 1);
         this.setupRepositoryAuxWatchers(folder.uri.fsPath, repoId);
@@ -317,7 +317,7 @@ export class WorkspaceGitManager implements vscode.Disposable {
         mainWorktreePath,
       };
       this.repoMetas.set(repoPath, meta);
-      this.repos.set(repoPath, new GitService(repoPath, repoPath));
+      this.repos.set(repoPath, this.createRepo(repoPath, repoPath));
       this.setupWatcher(repoPath, repoPath);
       this.discoverSubmodules(repoPath, repoPath, 1);
       this.setupRepositoryAuxWatchers(repoPath, repoPath);
@@ -635,7 +635,7 @@ export class WorkspaceGitManager implements vscode.Disposable {
       mainWorktreePath,
     };
     this.repoMetas.set(normalizedRepoPath, meta);
-    this.repos.set(normalizedRepoPath, new GitService(normalizedRepoPath, normalizedRepoPath));
+    this.repos.set(normalizedRepoPath, this.createRepo(normalizedRepoPath, normalizedRepoPath));
     this.setupWatcher(normalizedRepoPath, normalizedRepoPath);
     this.discoverSubmodules(normalizedRepoPath, normalizedRepoPath, 1);
     this.setupRepositoryAuxWatchers(normalizedRepoPath, normalizedRepoPath);
@@ -719,7 +719,7 @@ export class WorkspaceGitManager implements vscode.Disposable {
         depth: sub.depth,
       };
       this.repoMetas.set(sub.absPath, meta);
-      this.repos.set(sub.absPath, new GitService(sub.absPath, sub.absPath));
+      this.repos.set(sub.absPath, this.createRepo(sub.absPath, sub.absPath));
 
       // Only set up watcher if the submodule is initialized (has .git)
       if (fs.existsSync(path.join(sub.absPath, '.git'))) {
@@ -815,6 +815,16 @@ export class WorkspaceGitManager implements vscode.Disposable {
     if (commonDir !== gitDir) {
       watch(gitDir, 'refs/**');
     }
+  }
+
+  /** A pull or fetch tells the log to re-read ahead/behind even when the ref watcher missed the write. */
+  private createRepo(repoId: string, rootPath: string): GitService {
+    const repo = new GitService(repoId, rootPath);
+    repo.onRefsChanged = () => {
+      this.scheduleGraphRefresh();
+      this.scheduleBranchRefresh(repoId);
+    };
+    return repo;
   }
 
   private setupWatcher(repoPath: string, repoId: string): void {
