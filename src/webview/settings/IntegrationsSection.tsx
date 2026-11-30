@@ -19,6 +19,7 @@ export interface IntegrationsActions {
 /** Monochrome marks, drawn like codicons (16×16, currentColor). GitHub has a codicon of its own. */
 function ProviderIcon({ provider }: { provider: IntegrationDefinition['provider'] }) {
   if (provider === 'github') return <Codicon name="github" style={{ fontSize: 18 }} />;
+  if (provider === 'gongfeng') return <Codicon name="source-control" style={{ fontSize: 18 }} />;
   if (provider === 'azure') {
     return (
       <svg className="gc-provider-icon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">

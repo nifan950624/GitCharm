@@ -3,7 +3,7 @@
 // No vscode import: the settings webview bundles this file too.
 
 /** Services with accounts. Forges for now; issue trackers (Jira, Linear…) will join this union. */
-export type IntegrationProvider = 'github' | 'gitlab' | 'bitbucket' | 'gitea' | 'azure';
+export type IntegrationProvider = 'github' | 'gitlab' | 'bitbucket' | 'gitea' | 'azure' | 'gongfeng';
 
 /** What an integration's accounts can be used for. */
 export type IntegrationCapability = 'pullRequests' | 'issues';
@@ -55,6 +55,10 @@ export const INTEGRATIONS: readonly IntegrationDefinition[] = [
   {
     id: 'gitea', provider: 'gitea', label: 'Gitea / Forgejo', auth: 'token', hostPlaceholder: 'codeberg.org', capabilities: ['pullRequests', 'issues'],
     tokenUrl: 'https://{host}/user/settings/applications',
+  },
+  {
+    id: 'gongfeng', provider: 'gongfeng', label: '工蜂', auth: 'token', host: 'git.woa.com', capabilities: ['pullRequests', 'issues'],
+    tokenUrl: 'https://{host}/profile/account', tokenScopes: 'private token',
   },
   {
     id: 'azure', provider: 'azure', label: 'Azure DevOps', auth: 'microsoftOrToken', host: 'dev.azure.com', capabilities: ['pullRequests', 'issues'],

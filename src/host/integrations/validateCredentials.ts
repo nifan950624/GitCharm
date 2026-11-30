@@ -24,6 +24,10 @@ export async function validateToken(provider: IntegrationProvider, host: string,
         url = `https://${host}/api/v1/user`;
         headers = { Authorization: `token ${credentials.apiToken}` };
         break;
+      case 'gongfeng':
+        url = `https://${host}/api/v3/user`;
+        headers = { 'PRIVATE-TOKEN': credentials.apiToken };
+        break;
       case 'bitbucket': {
         if (!credentials.email) return { ok: false, error: vscode.l10n.t('Bitbucket requires an account email') };
         url = 'https://api.bitbucket.org/2.0/user';

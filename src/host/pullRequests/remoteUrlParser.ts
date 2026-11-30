@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { resolveSshHostAlias } from './sshConfigResolver';
 
-export type ForgeProvider = 'github' | 'gitlab' | 'bitbucket' | 'gitea' | 'azure' | 'unknown';
+export type ForgeProvider = 'github' | 'gitlab' | 'bitbucket' | 'gitea' | 'azure' | 'gongfeng' | 'unknown';
 
 const FORGE_PROVIDER_LABELS: Record<ForgeProvider, string> = {
   github: 'GitHub',
@@ -9,6 +9,7 @@ const FORGE_PROVIDER_LABELS: Record<ForgeProvider, string> = {
   bitbucket: 'Bitbucket',
   gitea: 'Gitea',
   azure: 'Azure DevOps',
+  gongfeng: '工蜂',
   unknown: 'Unknown',
 };
 
@@ -34,11 +35,14 @@ const SCP_STYLE = /^([\w.-]+)@([\w.-]+):(.+)$/;
 /** The host every Azure DevOps Services remote is normalized to — accounts and bindings are keyed by it. */
 export const AZURE_DEVOPS_CLOUD_HOST = 'dev.azure.com';
 
+const GONGFENG_HOSTS = new Set(['git.woa.com', 'git.code.oa.com', 'git.tencent.com', 'git.code.tencent.com']);
+
 function detectProvider(host: string): ForgeProvider {
   if (host === 'github.com') return 'github';
   if (host === 'gitlab.com') return 'gitlab';
   if (host === 'bitbucket.org') return 'bitbucket';
   if (isAzureDevOpsCloudHost(host)) return 'azure';
+  if (GONGFENG_HOSTS.has(host)) return 'gongfeng';
   return 'unknown';
 }
 
@@ -170,7 +174,7 @@ export function parseRemoteUrl(url: string): ParsedRemote | null {
 export function resolveProvider(parsed: ParsedRemote, overrides: Record<string, string>): ParsedRemote {
   const override = overrides[parsed.host];
   if (!override) return parsed;
-  const valid: ForgeProvider[] = ['github', 'gitlab', 'bitbucket', 'gitea', 'azure'];
+  const valid: ForgeProvider[] = ['github', 'gitlab', 'bitbucket', 'gitea', 'azure', 'gongfeng'];
   if (!valid.includes(override as ForgeProvider)) return parsed;
   return { ...parsed, provider: override as ForgeProvider };
 }

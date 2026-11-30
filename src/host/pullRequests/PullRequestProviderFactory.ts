@@ -6,6 +6,7 @@ import { GitLabProvider } from './providers/GitLabProvider';
 import { BitbucketProvider } from './providers/BitbucketProvider';
 import { GiteaProvider } from './providers/GiteaProvider';
 import { AzureDevOpsProvider } from './providers/AzureDevOpsProvider';
+import { GongfengProvider } from './providers/GongfengProvider';
 import { AzureDevOpsClient, patAuthorization } from './azureDevOpsClient';
 
 export interface ProviderFactoryDeps {
@@ -45,6 +46,8 @@ export function createProvider(parsed: ParsedRemote, deps: ProviderFactoryDeps):
       const client = createAzureDevOpsClient(parsed, deps);
       return client ? new AzureDevOpsProvider(client) : null;
     }
+    case 'gongfeng':
+      return new GongfengProvider(parsed.host, deps.getPatToken);
     default:
       return null;
   }

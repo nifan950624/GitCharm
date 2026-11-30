@@ -6,6 +6,7 @@ import { GitLabIssueProvider } from './providers/GitLabIssueProvider';
 import { BitbucketIssueProvider } from './providers/BitbucketIssueProvider';
 import { GiteaIssueProvider } from './providers/GiteaIssueProvider';
 import { AzureDevOpsIssueProvider } from './providers/AzureDevOpsIssueProvider';
+import { GongfengIssueProvider } from './providers/GongfengIssueProvider';
 
 /** Same dependencies as the pull request providers — issues use the account the repository is connected with. */
 export function createIssueProvider(parsed: ParsedRemote, deps: ProviderFactoryDeps): IssueProvider | null {
@@ -22,6 +23,8 @@ export function createIssueProvider(parsed: ParsedRemote, deps: ProviderFactoryD
       const client = createAzureDevOpsClient(parsed, deps);
       return client ? new AzureDevOpsIssueProvider(client) : null;
     }
+    case 'gongfeng':
+      return new GongfengIssueProvider(parsed.host, deps.getPatToken);
     default:
       return null;
   }

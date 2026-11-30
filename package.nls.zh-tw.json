@@ -156,7 +156,7 @@
   "config.suppressDivergedBranchWarning.description": "在 Git 選單和狀態列中隱藏「分支已分岔」警告。",
   "config.section.pullRequests.title": "拉取請求",
   "config.section.issues.title": "議題",
-  "config.pullRequests.hostProviderOverrides.description": "針對無法自動偵測的自行託管執行個體，依 Git 主機手動覆寫程式碼託管平台類型，例如 { \"git.mycompany.com\": \"gitea\" }。有效值：github、gitlab、bitbucket、gitea、azure。",
+  "config.pullRequests.hostProviderOverrides.description": "針對無法自動偵測的自行託管執行個體，依 Git 主機手動覆寫程式碼託管平台類型，例如 { \"git.mycompany.com\": \"gitea\" }。有效值：github、gitlab、bitbucket、gitea、azure、gongfeng。",
   "config.pullRequests.defaultTargetBranch.description": "無法透過程式碼託管平台 API 判斷儲存庫預設分支時，新拉取請求的預設目標分支（留空則自動偵測 main/master）。",
   "config.pullRequests.defaultMergeStrategy.description": "拉取請求詳細資料面板中「合併拉取請求」按鈕預先選取的預設策略。若某個 PR 不支援此策略，則改用程式碼託管平台/提供者實際支援的第一個策略。",
   "config.pullRequests.defaultMergeStrategy.enum.merge": "建立合併提交",

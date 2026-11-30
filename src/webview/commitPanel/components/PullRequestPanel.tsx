@@ -45,6 +45,7 @@ function selectableProviders(): { value: ForgeProvider; label: string }[] {
     { value: 'bitbucket', label: 'Bitbucket Server' },
     { value: 'gitea', label: 'Gitea / Forgejo' },
     { value: 'azure', label: 'Azure DevOps Server' },
+    { value: 'gongfeng', label: '工蜂' },
   ];
 }
 
@@ -55,6 +56,7 @@ function forgeProviderLabel(provider: ForgeProvider): string {
     case 'bitbucket': return 'Bitbucket';
     case 'gitea': return 'Gitea';
     case 'azure': return 'Azure DevOps';
+    case 'gongfeng': return '工蜂';
     default: return l10n.t('Unknown');
   }
 }

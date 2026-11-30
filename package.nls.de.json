@@ -156,7 +156,7 @@
   "config.suppressDivergedBranchWarning.description": "Die Warnung „Branches sind divergiert“ im Git-Menü und in der Statusleiste unterdrücken.",
   "config.section.pullRequests.title": "Pull-Requests",
   "config.section.issues.title": "Issues",
-  "config.pullRequests.hostProviderOverrides.description": "Manuelle Festlegung des Forge-Typs pro Git-Host für selbst gehostete Instanzen, die nicht automatisch erkannt werden, z. B. { \"git.mycompany.com\": \"gitea\" }. Gültige Werte: github, gitlab, bitbucket, gitea, azure.",
+  "config.pullRequests.hostProviderOverrides.description": "Manuelle Festlegung des Forge-Typs pro Git-Host für selbst gehostete Instanzen, die nicht automatisch erkannt werden, z. B. { \"git.mycompany.com\": \"gitea\" }. Gültige Werte: github, gitlab, bitbucket, gitea, azure, gongfeng.",
   "config.pullRequests.defaultTargetBranch.description": "Standard-Ziel-Branch für neue Pull-Requests, wenn der Standard-Branch des Repositorys nicht über die Forge-API ermittelt werden kann (leer lassen, um main/master automatisch zu erkennen).",
   "config.pullRequests.defaultMergeStrategy.description": "Standardstrategie, die auf der Schaltfläche „Pull-Request mergen“ im Pull-Request-Detailpanel vorausgewählt ist. Ist sie für einen PR nicht verfügbar, wird die erste Strategie verwendet, die die Forge bzw. der Anbieter tatsächlich unterstützt.",
   "config.pullRequests.defaultMergeStrategy.enum.merge": "Merge-Commit erstellen",

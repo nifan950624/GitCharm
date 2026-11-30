@@ -156,7 +156,7 @@
   "config.suppressDivergedBranchWarning.description": "Masquer l'avertissement « Les branches ont divergé » dans le menu Git et la barre d'état.",
   "config.section.pullRequests.title": "Pull requests",
   "config.section.issues.title": "Issues",
-  "config.pullRequests.hostProviderOverrides.description": "Type de forge défini manuellement par hôte Git, pour les instances auto-hébergées non détectables automatiquement, ex. { \"git.mycompany.com\": \"gitea\" }. Valeurs valides : github, gitlab, bitbucket, gitea, azure.",
+  "config.pullRequests.hostProviderOverrides.description": "Type de forge défini manuellement par hôte Git, pour les instances auto-hébergées non détectables automatiquement, ex. { \"git.mycompany.com\": \"gitea\" }. Valeurs valides : github, gitlab, bitbucket, gitea, azure, gongfeng.",
   "config.pullRequests.defaultTargetBranch.description": "Branche cible par défaut des nouvelles pull requests lorsque la branche par défaut du dépôt ne peut pas être déterminée via l'API de la forge (laisser vide pour détecter automatiquement main/master).",
   "config.pullRequests.defaultMergeStrategy.description": "Stratégie présélectionnée sur le bouton « Fusionner la pull request » du panneau de détail de la pull request. Si elle n'est pas disponible pour une PR donnée, la première stratégie réellement prise en charge par la forge/le fournisseur est utilisée.",
   "config.pullRequests.defaultMergeStrategy.enum.merge": "Créer un commit de fusion",

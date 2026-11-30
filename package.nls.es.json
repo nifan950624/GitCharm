@@ -156,7 +156,7 @@
   "config.suppressDivergedBranchWarning.description": "No mostrar el aviso 'Las ramas han divergido' en el Menú Git ni en la barra de estado.",
   "config.section.pullRequests.title": "Pull requests",
   "config.section.issues.title": "Issues",
-  "config.pullRequests.hostProviderOverrides.description": "Tipo de forja establecido manualmente por host de Git, para instancias autoalojadas que no se pueden detectar automáticamente, p. ej., { \"git.mycompany.com\": \"gitea\" }. Valores válidos: github, gitlab, bitbucket, gitea, azure.",
+  "config.pullRequests.hostProviderOverrides.description": "Tipo de forja establecido manualmente por host de Git, para instancias autoalojadas que no se pueden detectar automáticamente, p. ej., { \"git.mycompany.com\": \"gitea\" }. Valores válidos: github, gitlab, bitbucket, gitea, azure, gongfeng.",
   "config.pullRequests.defaultTargetBranch.description": "Rama de destino predeterminada para las nuevas pull requests cuando la API de la forja no permite determinar la rama predeterminada del repositorio (déjalo vacío para detectar main/master automáticamente).",
   "config.pullRequests.defaultMergeStrategy.description": "Estrategia preseleccionada en el botón \"Fusionar pull request\" del panel de detalles de la pull request. Si no está disponible para una PR concreta, se usa la primera estrategia que admita la forja o el proveedor.",
   "config.pullRequests.defaultMergeStrategy.enum.merge": "Crear un commit de fusión",
