@@ -201,8 +201,11 @@ export class GongfengProvider implements PullRequestProvider {
     return undefined;
   }
 
+  /** Gongfeng does not publish `refs/merge-requests/<iid>/head`. The source branch is the head;
+   * a fork's branch is fetched from that repo, since it is not on origin. */
   async getCheckoutSource(pr: PullRequestSummary): Promise<{ remote: string; refspec: string }> {
-    return { remote: 'origin', refspec: `merge-requests/${pr.number}/head` };
+    const remote = pr.sourceRepoFullName ? `https://${this.client.host}/${pr.sourceRepoFullName}.git` : 'origin';
+    return { remote, refspec: `refs/heads/${pr.sourceBranch}` };
   }
 
   private async userId(): Promise<string | undefined> {
