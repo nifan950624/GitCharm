@@ -295,8 +295,6 @@ export type CommitToHostMsg =
   | { type: 'SUBMODULE_PULL'; requestId: string; repoId: string; rebase?: boolean }
   | { type: 'NOTIFY_ERROR'; message: string }
   | { type: 'NOTIFY_INFO'; message: string }
-  | { type: 'COMMIT_REVEAL_IN_EXPLORER'; repoId: string; filePath: string }
-  | { type: 'COMMIT_REVEAL_IN_OS'; repoId: string; filePath: string }
   | { type: 'COMMIT_SHOW_FILE_HISTORY'; repoId: string; filePath: string; directory?: boolean }
   | { type: 'COMMIT_COMPARE_FILE_WITH'; repoId: string; filePath: string }
   | { type: 'COMMIT_COMPARE_FOLDER_WITH'; repoId: string; folderPath: string }

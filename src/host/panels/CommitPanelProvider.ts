@@ -3221,22 +3221,6 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
       case 'COMMIT_CLONE_REPO':
         await vscode.commands.executeCommand('git.clone');
         break;
-
-      case 'COMMIT_REVEAL_IN_EXPLORER': {
-        const repoRE = this.manager.getRepo(msg.repoId);
-        if (!repoRE) return;
-        const absPathRE = path.join(repoRE.rootPath, msg.filePath);
-        await vscode.commands.executeCommand('revealInExplorer', vscode.Uri.file(absPathRE));
-        break;
-      }
-
-      case 'COMMIT_REVEAL_IN_OS': {
-        const repoOS = this.manager.getRepo(msg.repoId);
-        if (!repoOS) return;
-        const absPathOS = path.join(repoOS.rootPath, msg.filePath);
-        await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(absPathOS));
-        break;
-      }
     }
   }
 

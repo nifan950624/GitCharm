@@ -11,7 +11,7 @@ import { VscodeView } from './components/VscodeView';
 import { UnifiedCommitForm } from './components/UnifiedCommitForm';
 import type { SyncAction } from './syncState';
 import { layoutTabBar, type TabBarWidths } from './tabBarLayout';
-import { ContextMenu, type ContextMenuEntry, type ContextMenuItem } from './components/ContextMenu';
+import { ContextMenu, type ContextMenuEntry } from './components/ContextMenu';
 import { ShelvePanel } from './components/ShelvePanel';
 import { EmptyTabState } from './components/EmptyTabState';
 import { StashTab } from './components/StashTab';
@@ -63,17 +63,6 @@ function dynItems(items: ContextMenuEntry[], n: number): ContextMenuEntry[] {
 
 const revealOsLabel = () => l10n.t('Reveal in File Manager');
 
-const goToItems = (): ContextMenuItem => ({
-  id: 'go-to',
-  label: l10n.t('Go to'),
-  icon: 'go-to-file',
-  children: [
-    { id: 'jump', label: l10n.t('Jump to Source'), icon: 'go-to-file' },
-    { id: 'reveal-explorer', label: l10n.t('Reveal in Explorer'), icon: 'list-tree' },
-    { id: 'reveal-os', label: revealOsLabel(), icon: 'folder-opened' },
-  ],
-});
-
 const FILE_CONTEXT_ITEMS = (): ContextMenuEntry[] => [
   { id: 'rollback',        label: l10n.t('Rollback'),            icon: 'discard' },
   { id: 'shelve',          label: l10n.t('Shelve'),              icon: 'archive' },
@@ -81,7 +70,6 @@ const FILE_CONTEXT_ITEMS = (): ContextMenuEntry[] => [
   { id: 'diff',            label: l10n.t('Show Diff'),           icon: 'diff' },
   { id: 'compare-with',    label: l10n.t('Compare with…'),       icon: 'git-compare' },
   { id: 'file-history',    label: l10n.t('Show File History'),   icon: 'history' },
-  goToItems(),
   { separator: true },
   { id: 'gitignore',       label: l10n.t('Add to .gitignore'),   icon: 'exclude' },
   { separator: true },
@@ -133,7 +121,6 @@ const VSCODE_FILE_STAGED_ITEMS = (): ContextMenuEntry[] => [
   { id: 'diff',            label: l10n.t('Show Diff'),            icon: 'diff' },
   { id: 'compare-with',    label: l10n.t('Compare with…'),        icon: 'git-compare' },
   { id: 'file-history',    label: l10n.t('Show File History'),    icon: 'history' },
-  goToItems(),
   { separator: true },
   { id: 'refresh',         label: l10n.t('Refresh'),              icon: 'refresh' },
 ];
@@ -147,7 +134,6 @@ const VSCODE_FILE_UNSTAGED_ITEMS = (): ContextMenuEntry[] => [
   { id: 'diff',            label: l10n.t('Show Diff'),            icon: 'diff' },
   { id: 'compare-with',    label: l10n.t('Compare with…'),        icon: 'git-compare' },
   { id: 'file-history',    label: l10n.t('Show File History'),    icon: 'history' },
-  goToItems(),
   { separator: true },
   { id: 'gitignore',       label: l10n.t('Add to .gitignore'),    icon: 'exclude' },
   { separator: true },
@@ -1178,15 +1164,6 @@ function App() {
         break;
       case 'file-history':
         send({ type: 'COMMIT_SHOW_FILE_HISTORY', repoId: file.repoId, filePath: file.path });
-        break;
-      case 'jump':
-        send({ type: 'COMMIT_OPEN_FILE', repoId: file.repoId, filePath: file.path });
-        break;
-      case 'reveal-explorer':
-        send({ type: 'COMMIT_REVEAL_IN_EXPLORER', repoId: file.repoId, filePath: file.path });
-        break;
-      case 'reveal-os':
-        send({ type: 'COMMIT_REVEAL_IN_OS', repoId: file.repoId, filePath: file.path });
         break;
       case 'gitignore':
         send({ type: 'COMMIT_ADD_TO_GITIGNORE', repoId: file.repoId, entryPath: file.path });
@@ -2358,7 +2335,6 @@ function App() {
             { id: 'stash',         label: l10n.t('Stash'),                icon: 'git-stash' },
             { id: 'diff',          label: l10n.t('Show Diff'),            icon: 'diff' },
             { id: 'file-history',  label: l10n.t('Show File History'),    icon: 'history' },
-            goToItems(),
             { separator: true },
             { id: 'gitignore',     label: l10n.t('Add to .gitignore'),    icon: 'exclude' },
             { separator: true },
@@ -2375,7 +2351,6 @@ function App() {
               { id: 'stash',        label: l10n.t('Stash'),               icon: 'git-stash' },
               { id: 'diff',         label: l10n.t('Show Diff'),           icon: 'diff' },
               { id: 'file-history', label: l10n.t('Show File History'),   icon: 'history' },
-              goToItems(),
               { separator: true },
               { id: 'gitignore',    label: l10n.t('Add to .gitignore'),   icon: 'exclude' },
               { separator: true },
