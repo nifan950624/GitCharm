@@ -1,11 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Codicon } from './Codicon';
-import { AuthorAvatar } from './AuthorAvatar';
+import { Avatar } from './Avatar';
 import { formatRelativeTime } from './formatRelativeTime';
 import { renderMarkdown } from './renderMarkdown';
 import * as l10n from '@vscode/l10n';
 import { dateLocale, plural } from './l10n';
-import { ForgeAvatarImg } from './ForgeAvatarImg';
 
 export interface CommitRowData {
   hash: string;
@@ -54,7 +53,7 @@ export function CommitRow({ commit, expanded, isLast, onToggle, renderFiles }: P
         onClick={onToggle}
       >
         <Codicon name={expanded ? 'chevron-down' : 'chevron-right'} style={{ fontSize: '13px', opacity: 0.6, flexShrink: 0 }} />
-        <ForgeAvatarImg url={commit.authorAvatarUrl} alt={commit.authorName} style={css.avatarImg} fallback={<AuthorAvatar authorName={commit.authorName} authorEmail={commit.authorEmail ?? ''} size={24} />} />
+        <Avatar name={commit.authorName} email={commit.authorEmail} url={commit.authorAvatarUrl} size={24} />
         <div style={css.commitMain}>
           <span style={css.commitMessage}>
             {commit.message.split('\n')[0]}
@@ -113,7 +112,6 @@ const css = {
   commitRow: {
     display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', cursor: 'pointer', fontSize: '12px',
   } as React.CSSProperties,
-  avatarImg: { width: '24px', height: '24px', borderRadius: '50%', flexShrink: 0 } as React.CSSProperties,
   commitMain: { display: 'flex', flexDirection: 'column' as const, flex: 1, minWidth: 0, gap: '3px' } as React.CSSProperties,
   commitMessage: {
     fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const,

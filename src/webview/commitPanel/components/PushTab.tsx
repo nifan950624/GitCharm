@@ -7,7 +7,7 @@ import { EmptyTabState } from './EmptyTabState';
 import { InlineIconBtn } from '../../shared/InlineIconBtn';
 import { branchColor, tagColor } from '../../shared/branchColors';
 import { ScrollArea } from '../../shared/ScrollArea';
-import { AuthorAvatar } from '../../shared/AuthorAvatar';
+import { Avatar } from '../../shared/Avatar';
 import { useCommitStore } from '../store/commitStore';
 import * as l10n from '@vscode/l10n';
 import { plural } from '../../shared/l10n';
@@ -316,7 +316,7 @@ function CommitRow({ commit, repoId, isHead, isSelected, suppressBorder, onOpenI
           <span style={styles.commitHash}>{commit.shortHash}</span> {commit.message.split('\n')[0]}
         </span>
         <span style={styles.commitMeta}>
-          <AuthorAvatar authorName={commit.author} authorEmail={commit.authorEmail} size={16} repoId={repoId} />
+          <Avatar name={commit.author} email={commit.authorEmail} size={16} repoId={repoId} />
           <span style={styles.commitMetaText}>
             {commit.author} · {formatDate(commit.date)}
             {commit.filesChanged != null && (

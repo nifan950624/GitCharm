@@ -222,10 +222,6 @@ body { background: var(--vscode-editor-background); color: var(--vscode-foregrou
 .gc-accounts { max-width: 100%; margin-top: 6px; }
 .gc-accounts-empty { padding: 4px 0; }
 .gc-account { min-height: 36px; gap: 10px; }
-.gc-account-avatar {
-  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
-  font-size: 10px; font-weight: 600; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground);
-}
 .gc-account-actions { display: flex; gap: 6px; margin-left: auto; flex-shrink: 0; }
 .gc-account-actions .gc-btn { padding: 3px 10px; font-size: 12px; }
 .gc-account-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }

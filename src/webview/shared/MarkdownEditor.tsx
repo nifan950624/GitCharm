@@ -14,7 +14,7 @@ import * as l10n from '@vscode/l10n';
 import { shortcut } from './shortcut';
 import { isImeComposing } from './ime';
 import { decorateMentions, useMentionCandidates, type MentionCandidate } from './mentions';
-import { ForgeAvatarImg } from './ForgeAvatarImg';
+import { Avatar } from './Avatar';
 
 interface Props {
   value: string;
@@ -373,7 +373,7 @@ export function MarkdownEditor({ value, onChange, placeholder, minHeight = '180p
               onMouseDown={e => { e.preventDefault(); suggestion.command({ id: item.token, label: item.label }); }}
               onMouseEnter={() => setSuggestionIndex(i)}
             >
-              <ForgeAvatarImg url={item.avatarUrl} alt="" style={css.suggestionAvatar} fallback={<Codicon name="account" style={{ fontSize: '14px', opacity: 0.7 }} />} />
+              <Avatar name={item.label} url={item.avatarUrl} size={18} />
               <span style={css.suggestionLabel}>{item.label}</span>
               {item.token !== `@${item.label}` && !item.token.startsWith('@{') && <span style={css.suggestionToken}>{item.token}</span>}
             </div>
@@ -448,7 +448,6 @@ const css = {
     background: 'var(--vscode-editorSuggestWidget-selectedBackground, var(--vscode-list-activeSelectionBackground))',
     color: 'var(--vscode-editorSuggestWidget-selectedForeground, var(--vscode-list-activeSelectionForeground))',
   } as React.CSSProperties,
-  suggestionAvatar: { width: '18px', height: '18px', borderRadius: '50%', flexShrink: 0 } as React.CSSProperties,
   suggestionLabel: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const } as React.CSSProperties,
   suggestionToken: { marginLeft: 'auto', fontSize: '11px', opacity: 0.6, flexShrink: 0 } as React.CSSProperties,
   editorLoading: {

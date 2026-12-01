@@ -5,6 +5,7 @@ import { INTEGRATIONS, type IntegrationCapability, type IntegrationDefinition } 
 import type { IntegrationAccountMsg, IntegrationsState } from '../../host/types/messages';
 import type { RowContext } from './SettingRow';
 import { SettingRow } from './SettingRow';
+import { Avatar } from '../shared/Avatar';
 
 export interface IntegrationsActions {
   add(integrationId: string, input: { host?: string; label?: string; email?: string; organization?: string; token: string }): Promise<{ ok: boolean; error?: string }>;
@@ -37,11 +38,6 @@ function ProviderIcon({ provider }: { provider: IntegrationDefinition['provider'
 
 function capabilityLabel(c: IntegrationCapability): string {
   return c === 'pullRequests' ? l10n.t('pull requests') : l10n.t('issues');
-}
-
-function initials(label: string): string {
-  const parts = label.replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? '?') + (parts[1]?.[0] ?? '')).toUpperCase();
 }
 
 export function IntegrationsSection({ ctx, state, actions }: { ctx: RowContext; state: IntegrationsState | null; actions: IntegrationsActions }) {
@@ -199,7 +195,7 @@ function AccountRow({ account, editable, actions }: { account: IntegrationAccoun
   }
   return (
     <div className="gc-list-row gc-account">
-      <span className="gc-account-avatar" aria-hidden="true">{initials(account.label)}</span>
+      <Avatar name={account.label} size={24} />
       <span className="gc-account-text">
         <span className="gc-account-label">{account.label} <span className="gc-muted">{account.host}</span></span>
         <span className="gc-muted gc-account-repos">

@@ -9,7 +9,7 @@ import { groupRefs, branchColor, tagColor, headColor, primaryBranchColor } from 
 import { formatDateTime } from '../../shared/dateUtils';
 import type { RefGroup } from '../utils/refs';
 import { isPrimaryBranch } from '../../shared/branchUtils';
-import { AuthorAvatar } from '../../shared/AuthorAvatar';
+import { Avatar } from '../../shared/Avatar';
 import { forgeSha } from '../../shared/avatars';
 import { CommitRow } from '../../shared/CommitRow';
 import { FileTreeView } from '../../shared/FileTreeView';
@@ -1001,7 +1001,7 @@ export function CommitDetail({ commit, fullMessage, selection, onSelectionModeCh
               <span style={{ ...styles.message, fontStyle: 'italic' }}>{l10n.t('Uncommitted Changes')}</span>
             </div>
             <div style={styles.authorRow}>
-              <AuthorAvatar authorName={activeProfile?.gitName ?? l10n.t('You')} authorEmail={activeProfile?.gitEmail ?? ''} size={32} isYou={!activeProfile} />
+              <Avatar name={activeProfile?.gitName ?? l10n.t('You')} email={activeProfile?.gitEmail ?? ''} size={32} isYou={!activeProfile} />
               <div style={styles.meta}>
                 <span>{activeProfile?.gitName ?? l10n.t('You')}</span>
                 {activeProfile?.gitEmail && (
@@ -1032,7 +1032,7 @@ export function CommitDetail({ commit, fullMessage, selection, onSelectionModeCh
           <div>
             <div style={styles.detailsLabel}>{l10n.t('Author')}</div>
             <div style={styles.authorRowTwoColumn}>
-              <AuthorAvatar authorName={activeProfile?.gitName ?? l10n.t('You')} authorEmail={activeProfile?.gitEmail ?? ''} size={32} isYou={!activeProfile} />
+              <Avatar name={activeProfile?.gitName ?? l10n.t('You')} email={activeProfile?.gitEmail ?? ''} size={32} isYou={!activeProfile} />
               <div style={styles.authorMeta}>
                 <span style={styles.authorName}>{activeProfile?.gitName ?? l10n.t('You')}</span>
                 {activeProfile?.gitEmail && <span style={styles.authorEmail}>{activeProfile.gitEmail}</span>}
@@ -1043,7 +1043,7 @@ export function CommitDetail({ commit, fullMessage, selection, onSelectionModeCh
           <div>
             <div style={styles.detailsLabel}>{l10n.t('Author')}</div>
             <div style={styles.authorRowTwoColumn}>
-              <AuthorAvatar authorName={commit.authorName} authorEmail={commit.authorEmail} size={32} repoId={commit.repoId} sha={forgeSha(commit)} />
+              <Avatar name={commit.authorName} email={commit.authorEmail} size={32} repoId={commit.repoId} sha={forgeSha(commit)} />
               <div style={styles.authorMeta}>
                 <span style={styles.authorName}>{commit.authorName}</span>
                 <span style={styles.authorEmail}>{commit.authorEmail}</span>

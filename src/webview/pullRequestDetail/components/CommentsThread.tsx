@@ -2,7 +2,6 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { createPortal } from 'react-dom';
 import type { PullRequestComment, PullRequestCommit, PullRequestEvent, TimelineCommitReference, TimelineReference } from '../../../host/types/messages';
 import { Codicon } from '../../shared/Codicon';
-import { avatarColor, initials, initialsFontSize } from '../../shared/avatars';
 import { renderMarkdown } from '../../shared/renderMarkdown';
 import { useMentionCandidates } from '../../shared/mentions';
 import { MarkdownEditor } from '../../shared/MarkdownEditor';
@@ -12,7 +11,7 @@ import { LabelChip } from './LabelsPanel';
 import * as l10n from '@vscode/l10n';
 import { dateLocale } from '../../shared/l10n';
 import { interpolateNodes } from './interpolateNodes';
-import { ForgeAvatarImg } from '../../shared/ForgeAvatarImg';
+import { Avatar } from '../../shared/Avatar';
 
 interface Props {
   comments: PullRequestComment[];
@@ -174,7 +173,7 @@ function CommentRow({ comment, onUpdate, onDelete, onHide, onUnhide }: {
   return (
     <div style={css.comment}>
       <div style={css.commentHeader}>
-        <ForgeAvatarImg url={comment.authorAvatarUrl} alt={comment.authorName} style={css.avatarImg} fallback={<span style={{ ...css.avatarFallback, background: avatarColor(comment.authorName) }}>{initials(comment.authorName)}</span>} />
+        <Avatar name={comment.authorName} url={comment.authorAvatarUrl} size={20} />
         <span>
           <strong style={css.commentAuthor}>{comment.authorName}</strong>
         </span>
@@ -232,7 +231,7 @@ function CommitRow({ commit, onOpen }: { commit: PullRequestCommit; onOpen: () =
       <span style={{ ...css.eventIconDot, color: 'var(--vscode-descriptionForeground)', borderColor: 'var(--vscode-descriptionForeground)' }}>
         <Codicon name="git-commit" style={{ fontSize: '14px' }} />
       </span>
-      <ForgeAvatarImg url={commit.authorAvatarUrl} alt={commit.authorName} title={commit.authorName} style={css.commitAvatarImg} fallback={<span style={{ ...css.commitAvatarFallback, background: avatarColor(commit.authorName) }} title={commit.authorName}>{initials(commit.authorName)}</span>} />
+      <Avatar name={commit.authorName} url={commit.authorAvatarUrl} size={18} />
       <span style={css.commitAuthor}>{commit.authorName}</span>
       <span style={css.commitLink}>{commit.message.split('\n')[0]}</span>
       <span style={css.commitSha}>{commit.shortSha}</span>
@@ -387,7 +386,7 @@ function EventRow({ event, subject, onOpenReference, onOpenCommitReference }: {
       <span style={{ ...css.eventIconDot, color, borderColor: color }}>
         <Codicon name={eventIcon(event.kind)} style={{ fontSize: '14px' }} />
       </span>
-      <ForgeAvatarImg url={event.actorAvatarUrl} alt={event.actorName} title={event.actorName} style={css.commitAvatarImg} fallback={<span style={{ ...css.commitAvatarFallback, background: avatarColor(event.actorName) }} title={event.actorName}>{initials(event.actorName)}</span>} />
+      <Avatar name={event.actorName} url={event.actorAvatarUrl} size={18} />
       <span style={css.eventText}>
         {eventText(event, subject)}
       </span>
@@ -517,11 +516,6 @@ const css = {
     background: 'color-mix(in srgb, var(--vscode-foreground) 5%, transparent)',
     borderBottom: '1px solid var(--vscode-panel-border)',
   } as React.CSSProperties,
-  avatarImg: { width: '20px', height: '20px', borderRadius: '50%' } as React.CSSProperties,
-  avatarFallback: {
-    width: '20px', height: '20px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: initialsFontSize(20), fontWeight: 600, lineHeight: 1, color: '#fff',
-  } as React.CSSProperties,
   commentAuthor: { fontWeight: 600 },
   commentDate: { opacity: 0.5, marginLeft: 'auto', flexShrink: 0 },
   commentMenuBtn: {
@@ -556,12 +550,6 @@ const css = {
     position: 'relative' as const, zIndex: 1,
     display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 12px', fontSize: '12px', cursor: 'pointer',
     borderRadius: '4px',
-  } as React.CSSProperties,
-  commitAvatarImg: { width: '18px', height: '18px', borderRadius: '50%', flexShrink: 0 } as React.CSSProperties,
-  commitAvatarFallback: {
-    width: '18px', height: '18px', borderRadius: '50%', flexShrink: 0,
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: initialsFontSize(18), fontWeight: 600, lineHeight: 1, color: '#fff',
   } as React.CSSProperties,
   commitAuthor: {
     fontWeight: 600, flexShrink: 0, maxWidth: '120px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const,

@@ -1,9 +1,8 @@
 import React from 'react';
 import type { PullRequestUser } from '../../../host/types/messages';
 import { Codicon } from '../../shared/Codicon';
-import { avatarColor, initials, initialsFontSize } from '../../shared/avatars';
 import * as l10n from '@vscode/l10n';
-import { ForgeAvatarImg } from '../../shared/ForgeAvatarImg';
+import { Avatar } from '../../shared/Avatar';
 
 interface PeopleFieldProps {
   people: PullRequestUser[];
@@ -12,7 +11,7 @@ interface PeopleFieldProps {
 function PersonChip({ person }: { person: PullRequestUser }) {
   return (
     <span style={css.chip} title={person.username}>
-      <ForgeAvatarImg url={person.avatarUrl} alt={person.username} style={css.chipAvatarImg} fallback={<span style={{ ...css.chipAvatarFallback, background: avatarColor(person.username) }}>{initials(person.username)}</span>} />
+      <Avatar name={person.username} url={person.avatarUrl} size={22} />
       {person.username}
     </span>
   );
@@ -47,11 +46,5 @@ const css = {
   chip: {
     display: 'inline-flex', alignItems: 'center', gap: '7px', padding: '4px 12px 4px 4px', borderRadius: '999px',
     fontSize: '13px', background: 'color-mix(in srgb, var(--vscode-foreground) 8%, transparent)',
-  } as React.CSSProperties,
-  chipAvatarImg: { width: '22px', height: '22px', borderRadius: '50%', flexShrink: 0 } as React.CSSProperties,
-  chipAvatarFallback: {
-    width: '22px', height: '22px', borderRadius: '50%', flexShrink: 0,
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: initialsFontSize(22), fontWeight: 600, lineHeight: 1, color: '#fff',
   } as React.CSSProperties,
 };

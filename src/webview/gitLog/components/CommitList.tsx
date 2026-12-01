@@ -15,7 +15,7 @@ import { getVsCodeApi } from '../../shared/vscodeApi';
 import type { LogToHostMsg, LogColumns } from '../../../host/types/messages';
 import { selectionGroups } from '../utils/commitSelection';
 import { useLogStore } from '../store/logStore';
-import { AuthorAvatar } from '../../shared/AuthorAvatar';
+import { Avatar } from '../../shared/Avatar';
 import { forgeSha } from '../../shared/avatars';
 import { formatDateTime, formatDateOnly, formatDateCompact } from '../../shared/dateUtils';
 import * as l10n from '@vscode/l10n';
@@ -937,7 +937,7 @@ export function CommitList({ layout, selectedHash, repoColors: _repoColors, repo
               )}
               {(columns.avatar || (columns.author && containerWidth > 550)) && (
                 <div style={columns.author && containerWidth > 550 ? styles.metaWithAuthor : styles.meta}>
-                  {columns.avatar && <AuthorAvatar authorName={commit.isStash ? (activeProfile?.gitName ?? l10n.t('You')) : commit.authorName} authorEmail={commit.isStash ? (activeProfile?.gitEmail ?? '') : commit.authorEmail} size={20} isYou={(commit.isStash || commit.isWorkingTree) && !activeProfile} repoId={commit.repoId} sha={forgeSha(commit)} />}
+                  {columns.avatar && <Avatar name={commit.isStash ? (activeProfile?.gitName ?? l10n.t('You')) : commit.authorName} email={commit.isStash ? (activeProfile?.gitEmail ?? '') : commit.authorEmail} size={20} isYou={(commit.isStash || commit.isWorkingTree) && !activeProfile} repoId={commit.repoId} sha={forgeSha(commit)} />}
                   {columns.author && containerWidth > 550 && <span style={styles.author}>{formatAuthorName(commit.isStash ? (activeProfile?.gitName ?? l10n.t('You')) : commit.authorName)}</span>}
                 </div>
               )}
@@ -1160,7 +1160,7 @@ function CommitPopover({ commit, rowTop, listRect, mouseX, onClose, popoverHover
 
       {/* Author + date */}
       <div style={popoverStyles.row}>
-        <AuthorAvatar authorName={commit.isStash ? (activeProfile?.gitName ?? l10n.t('You')) : commit.authorName} authorEmail={commit.isStash ? (activeProfile?.gitEmail ?? '') : commit.authorEmail} size={16} isYou={commit.isStash && !activeProfile} repoId={commit.repoId} sha={forgeSha(commit)} />
+        <Avatar name={commit.isStash ? (activeProfile?.gitName ?? l10n.t('You')) : commit.authorName} email={commit.isStash ? (activeProfile?.gitEmail ?? '') : commit.authorEmail} size={16} isYou={commit.isStash && !activeProfile} repoId={commit.repoId} sha={forgeSha(commit)} />
         <span style={popoverStyles.author}>{commit.isStash ? (activeProfile?.gitName ?? l10n.t('You')) : commit.authorName}</span>
         <span style={popoverStyles.dot}>·</span>
         <span style={popoverStyles.date}>{formatDateTime(commit.authorDate)}</span>

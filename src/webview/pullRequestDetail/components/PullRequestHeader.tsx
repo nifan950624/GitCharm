@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { MergeStrategy, PullRequestDetail, PullRequestSummary } from '../../../host/types/messages';
 import { Codicon } from '../../shared/Codicon';
-import { avatarColor, initials, initialsFontSize } from '../../shared/avatars';
 import * as l10n from '@vscode/l10n';
 import { interpolateNodes } from './interpolateNodes';
-import { ForgeAvatarImg } from '../../shared/ForgeAvatarImg';
+import { Avatar } from '../../shared/Avatar';
 
 interface Props {
   summary: PullRequestSummary;
@@ -289,7 +288,7 @@ export function PullRequestHeader({
           {badge.label}
         </span>
 
-        <ForgeAvatarImg url={summary.authorAvatarUrl} alt={summary.authorName} style={css.avatarImg} fallback={<span style={{ ...css.avatarFallback, background: avatarColor(summary.authorName) }}>{initials(summary.authorName)}</span>} />
+        <Avatar name={summary.authorName} url={summary.authorAvatarUrl} size={20} />
 
         <span style={css.summaryText}>
           {interpolateNodes(
@@ -372,12 +371,6 @@ const css = {
     display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 10px', borderRadius: '999px',
     background: bg, color: fg, fontWeight: 600, fontSize: '12px', flexShrink: 0,
   }),
-  avatarImg: { width: '20px', height: '20px', borderRadius: '50%', flexShrink: 0 } as React.CSSProperties,
-  avatarFallback: {
-    width: '20px', height: '20px', borderRadius: '50%', flexShrink: 0,
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: initialsFontSize(20), fontWeight: 600, lineHeight: 1, color: '#fff',
-  } as React.CSSProperties,
   summaryText: {
     opacity: 0.85, minWidth: 0, lineHeight: 1.8, flex: 1,
   } as React.CSSProperties,

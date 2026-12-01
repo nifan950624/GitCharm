@@ -46,13 +46,40 @@ function mayRequest(url: string): boolean {
 
 const MAX_REDIRECTS = 5;
 
+/**
+ * Uploaded Gongfeng pictures live on these hosts. A browser image request (the webview's `<img>`) is redirected
+ * to the sign-in page; a plain request still receives the image. The webview is given the bytes instead of the URL.
+ */
+const WEBVIEW_BLOCKED_HOSTS = ['git.woa.com', 'git.code.oa.com', 'git.tencent.com', 'git.code.tencent.com'];
+
+function webviewImageIsBlocked(url: string): boolean {
+  return WEBVIEW_BLOCKED_HOSTS.some(host => hostIs(url, host));
+}
+
 async function probe(url: string, method: 'HEAD' | 'GET'): Promise<Response | undefined> {
   try {
-    const res = await fetch(url, { method, redirect: 'manual' });
+    const res = await fetch(url, { method, redirect: 'manual', headers: { 'User-Agent': 'GitCharm' } });
     if (method === 'GET') void res.body?.cancel();
     return res;
   } catch {
     return undefined;
+  }
+}
+
+/** At most an avatar, so a commit list cannot turn into a pile of huge messages. */
+const MAX_INLINE_BYTES = 1024 * 1024;
+
+async function inlineImage(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, { headers: { 'User-Agent': 'GitCharm' } });
+    if (!res.ok) return null;
+    const mime = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    if (!mime.startsWith('image/')) return null;
+    const bytes = Buffer.from(await res.arrayBuffer());
+    if (bytes.length === 0 || bytes.length > MAX_INLINE_BYTES) return null;
+    return `data:${mime};base64,${bytes.toString('base64')}`;
+  } catch {
+    return null;
   }
 }
 
@@ -76,7 +103,12 @@ async function finalAvatarUrl(url: string): Promise<string | null> {
       current = new URL(location, current).toString();
       continue;
     }
-    return res.ok && (res.headers.get('content-type') ?? '').startsWith('image/') ? current : null;
+    const type = res.headers.get('content-type') ?? '';
+    if (!res.ok || !type.startsWith('image/')) return null;
+    // dayu.woa.com answers unknown staff names with one shared GIF. A real photo is a JPEG.
+    if (hostIs(current, 'dayu.woa.com') && type.startsWith('image/gif')) return null;
+    if (webviewImageIsBlocked(current)) return inlineImage(current);
+    return current;
   }
   return null;
 }

@@ -2,7 +2,8 @@ import React from 'react';
 import type { CommitNode } from '../../../host/types/messages';
 import { Codicon } from '../../shared/Codicon';
 import { SkeletonList } from '../../shared/Skeleton';
-import { avatarColor, initials, initialsFontSize } from '../../shared/avatars';
+import { Avatar } from '../../shared/Avatar';
+import { forgeSha } from '../../shared/avatars';
 import * as l10n from '@vscode/l10n';
 import { dateLocale } from '../../shared/l10n';
 
@@ -19,7 +20,7 @@ export function LocalCommitsList({ commits, loading }: Props) {
     <div style={css.root}>
       {commits.map((c, i) => (
         <div key={c.hash} style={css.commitRow(i === commits.length - 1)}>
-          <span style={{ ...css.avatarFallback, background: avatarColor(c.authorName) }}>{initials(c.authorName)}</span>
+          <Avatar name={c.authorName} email={c.authorEmail} repoId={c.repoId} sha={forgeSha(c)} size={24} />
           <div style={css.commitMain}>
             <span style={css.commitMessage}>{c.message.split('\n')[0]}</span>
             <span style={css.commitMeta}>
@@ -44,11 +45,6 @@ const css = {
     display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', fontSize: '12px',
     borderBottom: isLast ? 'none' : '1px solid color-mix(in srgb, var(--vscode-panel-border) 50%, transparent)',
   }),
-  avatarFallback: {
-    width: '24px', height: '24px', borderRadius: '50%', flexShrink: 0,
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: initialsFontSize(24), fontWeight: 600, lineHeight: 1, color: '#fff',
-  } as React.CSSProperties,
   commitMain: { display: 'flex', flexDirection: 'column' as const, flex: 1, minWidth: 0, gap: '3px' } as React.CSSProperties,
   commitMessage: { fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const } as React.CSSProperties,
   commitMeta: { display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', opacity: 0.65 } as React.CSSProperties,

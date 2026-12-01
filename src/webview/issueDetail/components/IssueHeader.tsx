@@ -1,7 +1,6 @@
 import type { IssueDetail, IssueSummary } from '../../../host/types/messages';
 import { Codicon } from '../../shared/Codicon';
-import { avatarColor, initials, initialsFontSize } from '../../shared/avatars';
-import { ForgeAvatarImg } from '../../shared/ForgeAvatarImg';
+import { Avatar } from '../../shared/Avatar';
 import { formatRelativeTime } from '../../shared/formatRelativeTime';
 import { dateLocale, plural } from '../../shared/l10n';
 import { interpolateNodes } from '../../pullRequestDetail/components/interpolateNodes';
@@ -80,10 +79,7 @@ export function IssueHeader({ summary, detail, canEdit, updating, creatingBranch
         </span>
         {authorName && (
           <>
-            <ForgeAvatarImg
-              url={issue.authorAvatarUrl} alt={authorName} style={css.avatarImg}
-              fallback={<span style={{ ...css.avatarFallback, background: avatarColor(authorName) }}>{initials(authorName)}</span>}
-            />
+            <Avatar name={authorName} url={issue.authorAvatarUrl} size={20} />
             <span style={css.summaryText}>
               {issue.createdAt
                 ? interpolateNodes(
@@ -147,11 +143,6 @@ const css = {
     display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 10px', borderRadius: '999px',
     background: bg, color: '#fff', fontWeight: 600, fontSize: '12px', flexShrink: 0,
   }),
-  avatarImg: { width: '20px', height: '20px', borderRadius: '50%', flexShrink: 0 } as React.CSSProperties,
-  avatarFallback: {
-    width: '20px', height: '20px', borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: initialsFontSize(20), fontWeight: 600, lineHeight: 1, color: '#fff',
-  } as React.CSSProperties,
   summaryText: { opacity: 0.85, minWidth: 0, lineHeight: 1.8, flex: 1 } as React.CSSProperties,
   commentCount: { opacity: 0.8 } as React.CSSProperties,
 };

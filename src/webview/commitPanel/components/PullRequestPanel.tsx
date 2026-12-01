@@ -1,10 +1,9 @@
 import React, { useEffect } from 'react';
 import type { RepoPullRequests, PullRequestSummary, ForgeProvider, PullRequestConnectionStatus } from '../../shared/msgTypes';
 import { Codicon } from '../../shared/Codicon';
-import { avatarColor, initials, initialsFontSize } from '../../shared/avatars';
+import { Avatar } from '../../shared/Avatar';
 import { InlineIconBtn } from '../../shared/InlineIconBtn';
 import { EmptyTabState } from './EmptyTabState';
-import { ForgeAvatarImg } from '../../shared/ForgeAvatarImg';
 import * as l10n from '@vscode/l10n';
 import { errorRowStyle } from '../../shared/inputStyles';
 
@@ -70,15 +69,6 @@ function stateIcon(state: PullRequestSummary['state']): { icon: string; color: s
   }
 }
 
-export function AuthorAvatar({ name, avatarUrl }: { name: string; avatarUrl?: string }) {
-  return (
-    <ForgeAvatarImg
-      url={avatarUrl} alt={name} title={name} style={row.avatarImg}
-      fallback={<span style={{ ...row.avatarFallback, background: avatarColor(name) }} title={name}>{initials(name)}</span>}
-    />
-  );
-}
-
 /** Author names longer than this are cut, with an ellipsis; the full name is in the tooltip. */
 const AUTHOR_NAME_MAX_CHARS = 16;
 
@@ -131,7 +121,7 @@ function PullRequestRow({ pr, repoId, suppressBorder = false, onOpenInBrowser, o
           <span style={row.nameText}>{pr.title}</span>
         </span>
         <span style={row.meta}>
-          <AuthorAvatar name={pr.authorName} avatarUrl={pr.authorAvatarUrl} />
+          <Avatar name={pr.authorName} url={pr.authorAvatarUrl} size={16} />
           <AuthorName name={pr.authorName} />
           {(pr.sourceBranch || pr.targetBranch) && (
             <span style={row.branch} title={`${pr.sourceBranch} → ${pr.targetBranch}`}>
@@ -469,17 +459,6 @@ export const row = {
   checks: {
     fontSize: '10px', display: 'flex', alignItems: 'center', gap: '3px', flexShrink: 0,
     color: 'var(--vscode-descriptionForeground)',
-  } as React.CSSProperties,
-  avatarImg: {
-    width: '16px', height: '16px', borderRadius: '50%', flexShrink: 0,
-    border: '1px solid rgba(128,128,128,0.35)', boxSizing: 'border-box' as const,
-  } as React.CSSProperties,
-  avatarFallback: {
-    width: '16px', height: '16px', borderRadius: '50%', flexShrink: 0,
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: initialsFontSize(16), fontWeight: 600, lineHeight: 1,
-    color: '#fff',
-    border: '1px solid rgba(128,128,128,0.35)', boxSizing: 'border-box' as const,
   } as React.CSSProperties,
 };
 

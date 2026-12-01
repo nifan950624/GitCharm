@@ -5,7 +5,7 @@ import type {
 import { formatApiError } from '../../pullRequests/formatApiError';
 import { HttpJsonError } from '../../pullRequests/httpJson';
 import {
-  GONGFENG_PAGE_SIZE, GongfengClient, GongfengUser, absoluteAvatar, asArray, isNotFound, parseXTotal, projectId, projectWebBase,
+  GONGFENG_PAGE_SIZE, GongfengClient, GongfengUser, asArray, avatarForUser, isNotFound, parseXTotal, projectId, projectWebBase,
 } from '../../pullRequests/providers/gongfengApi';
 import { parseClosingReferences } from '../closingReferences';
 import type {
@@ -66,7 +66,7 @@ function mapUser(host: string, user: GongfengUser | null | undefined): PullReque
   return {
     id: String(user.id),
     username: user.username || user.name || String(user.id),
-    avatarUrl: absoluteAvatar(host, user.avatar_url),
+    avatarUrl: avatarForUser(host, user),
   };
 }
 

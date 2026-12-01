@@ -65,25 +65,31 @@ export function resolveAuthorAvatar(email: string, repoId?: string, sha?: string
 const urlCache = new Map<string, Promise<string | null>>();
 
 /**
- * An avatar URL a forge's API gave (PR authors, reviewers, commenters…), as the host lets it be shown: forges
- * hand out Gravatar URLs for accounts without a picture of their own, or redirect to them, and the host follows
- * the redirects to check. Undefined while it checks, and when it may not be shown.
+ * An avatar URL a forge's API gave, as the host lets it be shown. `pending` is true until that check settles.
+ * Forges hand out Gravatar URLs for accounts without a picture of their own, or redirect to them, and the host
+ * follows the redirects to check.
  */
-export function useForgeAvatarUrl(url: string | undefined): string | undefined {
-  const [checked, setChecked] = useState<string | undefined>(undefined);
+export function useForgeAvatarUrl(url: string | undefined): { src: string | null; pending: boolean } {
+  const [state, setState] = useState<{ url: string | undefined; src: string | null; pending: boolean }>({
+    url, src: null, pending: !!url && avatarsEnabled,
+  });
   useEffect(() => {
-    setChecked(undefined);
-    if (!url || !avatarsEnabled) return;
+    if (!url || !avatarsEnabled) {
+      setState({ url, src: null, pending: false });
+      return;
+    }
+    setState({ url, src: null, pending: true });
     let promise = urlCache.get(url);
     if (!promise) {
       promise = ask({ url });
       urlCache.set(url, promise);
     }
     let cancelled = false;
-    void promise.then(result => { if (!cancelled) setChecked(result ?? undefined); });
+    void promise.then(result => { if (!cancelled) setState({ url, src: result, pending: false }); });
     return () => { cancelled = true; };
   }, [url]);
-  return checked;
+  if (state.url !== url) return { src: null, pending: !!url && avatarsEnabled };
+  return { src: state.src, pending: state.pending };
 }
 
 /**
@@ -103,7 +109,7 @@ export function avatarColor(name: string): string {
  * Font size for initials inside a circle of `size` px. With `lineHeight: 1` the text is centred at
  * (size - fontSize) / 2, so the font is a whole pixel with the same parity as the circle: otherwise the
  * baseline lands on a fractional pixel, the renderer snaps it, and the letters sit visibly off-centre.
- * Pair it with `lineHeight: 1` and `fontWeight: 600`, as AuthorAvatar does.
+ * Pair it with `lineHeight: 1` and `fontWeight: 600`, as Avatar does.
  */
 export function initialsFontSize(size: number): number {
   const rounded = Math.round(size * 0.38);

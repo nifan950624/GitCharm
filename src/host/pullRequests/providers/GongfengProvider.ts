@@ -8,7 +8,7 @@ import type {
 import { HttpJsonError } from '../httpJson';
 import { formatApiError } from '../formatApiError';
 import {
-  GONGFENG_PAGE_SIZE, GongfengClient, GongfengUser, absoluteAvatar, asArray, decodeFileContent, isNotFound, parseXTotal, projectId, projectWebBase,
+  GONGFENG_PAGE_SIZE, GongfengClient, GongfengUser, asArray, avatarForUser, decodeFileContent, isNotFound, parseXTotal, projectId, projectWebBase,
 } from './gongfengApi';
 
 const CAPABILITIES: PullRequestCapabilities = {
@@ -114,7 +114,7 @@ function mapUser(host: string, user: GongfengUser | null | undefined): PullReque
   return {
     id: String(user.id),
     username: user.username || user.name || String(user.id),
-    avatarUrl: absoluteAvatar(host, user.avatar_url),
+    avatarUrl: avatarForUser(host, user),
   };
 }
 
@@ -197,8 +197,8 @@ export class GongfengProvider implements PullRequestProvider {
     return CAPABILITIES;
   }
 
-  async getCommitAuthorAvatar(): Promise<string | undefined> {
-    return undefined;
+  async getCommitAuthorAvatar(_owner: string, _repo: string, email: string): Promise<string | undefined> {
+    return avatarForUser(this.client.host, await this.client.userByEmail(email));
   }
 
   /** Gongfeng does not publish `refs/merge-requests/<iid>/head`. The source branch is the head;
