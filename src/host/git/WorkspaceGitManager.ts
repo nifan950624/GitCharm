@@ -823,6 +823,7 @@ export class WorkspaceGitManager implements vscode.Disposable {
     repo.onRefsChanged = () => {
       this.scheduleGraphRefresh();
       this.scheduleBranchRefresh(repoId);
+      this.scheduleRefresh([repoId]);
     };
     return repo;
   }

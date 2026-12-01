@@ -1,8 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { RepoMeta, RepoStatus } from '../../shared/types';
 import type { CommitAction } from '../../../host/types/messages';
 import { Codicon } from '../../shared/Codicon';
-import { AuthorAvatar } from '../../shared/AuthorAvatar';
 import { computeSyncState, hasWorkingChanges, type SyncAction } from '../syncState';
 import * as l10n from '@vscode/l10n';
 import { shortcut } from '../../shared/shortcut';
@@ -22,7 +21,6 @@ interface Props {
   loading: boolean;
   changesViewMode?: 'simplified' | 'changelists' | 'vscode';
   defaultCommitAction?: CommitAction;
-  defaultSaveAction?: 'stash' | 'shelve';
   vscodeSelectedRepos?: Set<string>;
   getSelectedFilesForRepo: (repoId: string) => string[];
   onDeselectRepo: (repoId: string) => void;
@@ -32,16 +30,14 @@ interface Props {
   onCommitAndPush: () => void;
   /** Commit, push, then open the New Pull Request form on the pushed branch — one repository at a time. */
   onCommitPushAndOpenPullRequest: () => void;
-  onShelve: () => void;
-  onStash: () => void;
+  /** Opens VS Code's Quick Pick of recent commit messages for this repository. */
+  onShowHistory: (repoId: string) => void;
   onPush: (repoId: string) => void;
   onPushAll: () => void;
   onSyncAction: (action: SyncAction, repoIds: string[]) => void;
   onPullRepos: (repoIds: string[]) => void;
   onPushRepos: (repoIds: string[]) => void;
   onForcePushRepos: (repoIds: string[]) => void;
-  activeProfile?: { name: string; gitName: string; gitEmail: string; builtIn?: 'local' | 'global' };
-  onOpenProfiles: () => void;
   onRebaseAction: (repoId: string, action: 'continue' | 'skip' | 'abort') => void;
   /** gitcharm.commitPanel.subjectMaxLength: a longer first line gets a warning; 0 turns it off. */
   subjectMaxLength?: number;
@@ -217,43 +213,14 @@ function syncDropdownItems(
 
 export function UnifiedCommitForm({
   message, repoStatuses, syncRepoStatuses, repoMetas, amendFlags,
-  loading, changesViewMode, defaultCommitAction = 'commit', defaultSaveAction = 'stash', vscodeSelectedRepos, getSelectedFilesForRepo, onDeselectRepo, onMessageChange, onAmendToggle, onCommit, onCommitAndPush, onCommitPushAndOpenPullRequest, onShelve, onStash,
+  loading, changesViewMode, defaultCommitAction = 'commit', vscodeSelectedRepos, getSelectedFilesForRepo, onDeselectRepo, onMessageChange, onAmendToggle, onCommit, onCommitAndPush, onCommitPushAndOpenPullRequest,
+  onShowHistory,
   onSyncAction, onPullRepos, onPushRepos, onForcePushRepos,
-  activeProfile, onOpenProfiles, onRebaseAction, subjectMaxLength = 0, insertRequest, onInsertHandled,
+  onRebaseAction, subjectMaxLength = 0, insertRequest, onInsertHandled,
 }: Props) {
   const metaMap = new Map(repoMetas.map(m => [m.id, m]));
   const [textareaFocused, setTextareaFocused] = useState(false);
-
-  // Hides the Stash/Shelve button once the actions row no longer fits both buttons at full
-  // width, folding its two options into the Commit button's own dropdown instead — same
-  // width-probe idea as the Commit Panel's tab-bar collapse (main.tsx), scaled down to two
-  // buttons: a hidden, always-expanded probe strip drives the check so the threshold doesn't
-  // depend on which commit label ("Commit" vs "Commit & Push") happens to be active.
-  const [stashButtonCollapsed, setStashButtonCollapsed] = useState(false);
-  const actionsRowRef = useRef<HTMLDivElement | null>(null);
-  const actionsRowProbeRef = useRef<HTMLDivElement | null>(null);
-  const actionsRowObserverRef = useRef<ResizeObserver | null>(null);
-  const setActionsRowRefs = useCallback(() => {
-    const bar = actionsRowRef.current;
-    const probe = actionsRowProbeRef.current;
-    actionsRowObserverRef.current?.disconnect();
-    actionsRowObserverRef.current = null;
-    if (!bar || !probe) return;
-    const check = () => setStashButtonCollapsed(probe.scrollWidth > bar.clientWidth);
-    check();
-    const observer = new ResizeObserver(check);
-    observer.observe(bar);
-    observer.observe(probe);
-    actionsRowObserverRef.current = observer;
-  }, []);
-  const actionsRowRefCb = useCallback((el: HTMLDivElement | null) => {
-    actionsRowRef.current = el;
-    setActionsRowRefs();
-  }, [setActionsRowRefs]);
-  const actionsRowProbeRefCb = useCallback((el: HTMLDivElement | null) => {
-    actionsRowProbeRef.current = el;
-    setActionsRowRefs();
-  }, [setActionsRowRefs]);
+  const [historyHover, setHistoryHover] = useState(false);
 
   // In vscode mode count staged files; otherwise count selected files
   const commitTargets = repoStatuses.map(r => ({
@@ -271,7 +238,6 @@ export function UnifiedCommitForm({
   const syncRepos = syncRepoStatuses ?? repoStatuses;
   const sync = computeSyncState(syncRepos);
   const hasChanges = hasWorkingChanges(syncRepos);
-  const showSync = !hasChanges && sync.action !== 'none' && !loading;
 
   // A plain commit does not finish a rebase — git still needs `rebase --continue`, so
   // the primary action becomes Continue until the rebase is done. A merge needs no
@@ -281,10 +247,25 @@ export function UnifiedCommitForm({
   const rebasing = commitTargets.find(r => r.mergeRebaseState === 'rebase')
     ?? (commitTargets.length === 0 ? syncRepos.find(r => r.mergeRebaseState === 'rebase') : undefined);
 
-  const amendTarget = commitTargets.length === 1 ? commitTargets[0] : null;
-  const showAmend = amendTarget !== null && (amendTarget.branch.aheadBehind?.ahead ?? 0) > 0;
+  // One repo at a time, whether or not those commits are still unpushed. Ahead-only hid the
+  // checkbox after a push and on branches with no upstream.
+  const amendTarget = commitTargets.length === 1
+    ? commitTargets[0]
+    : commitTargets.length === 0 && repoStatuses.length === 1
+      ? repoStatuses[0]
+      : null;
+  const showAmend = amendTarget !== null;
   const amendRepoId = amendTarget?.repoId;
   const amend = amendFlags[amendRepoId ?? ''] ?? false;
+  // Amend rewrites the last commit even when the working tree is clean, so the
+  // commit button stays in place of the sync action.
+  const showSync = !hasChanges && sync.action !== 'none' && !loading && !amend;
+  // One repository's history. Several selected targets have no single message list to offer.
+  const historyRepoId = commitTargets.length === 1
+    ? commitTargets[0].repoId
+    : repoStatuses.length === 1
+      ? repoStatuses[0].repoId
+      : null;
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   /** Where the cursor was when the message box last had focus — a button click takes the focus away before inserting. */
@@ -382,15 +363,6 @@ export function UnifiedCommitForm({
     requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = start + text.length; });
   }
 
-  // When the Stash/Shelve button is hidden for lack of space, its two actions move into the
-  // Commit button's own dropdown instead, above the Commit/Commit & Push entries, so they stay reachable.
-  // With no staged or unstaged changes there is nothing to stash or shelve, so neither shows.
-  const stashDropdownItems: DropdownButtonItem[] = hasChanges && stashButtonCollapsed
-    ? [
-        { icon: 'archive', label: l10n.t('Shelve Changes'), onSelect: onShelve },
-        { icon: 'git-stash', label: l10n.t('Stash Changes'), onSelect: onStash, separatorAfter: true },
-      ]
-    : [];
   // The pull request form is one panel: Commit, Push & Open PR works on one repository at a time. With several,
   // the main button falls back to Commit & Push when it is the default.
   const pullRequestAvailable = commitTargets.length <= 1;
@@ -406,10 +378,9 @@ export function UnifiedCommitForm({
   // The main button's action first, then the others in their usual order.
   const commitActionOrder = ([mainAction, 'commit', 'commitAndPush', 'commitPushAndOpenPullRequest'] as const)
     .filter((a, i, all) => all.indexOf(a) === i && (a !== 'commitPushAndOpenPullRequest' || pullRequestAvailable));
-  const commitDropdownItems: DropdownButtonItem[] = [
-    ...stashDropdownItems,
-    ...commitActionOrder.map(a => ({ icon: commitActions[a].icon, label: commitActions[a].label, onSelect: commitActions[a].run })),
-  ];
+  const commitDropdownItems: DropdownButtonItem[] = commitActionOrder.map(a => ({
+    icon: commitActions[a].icon, label: commitActions[a].label, onSelect: commitActions[a].run,
+  }));
 
   return (
     <div style={styles.container}>
@@ -448,40 +419,39 @@ export function UnifiedCommitForm({
         </div>
       )}
 
-      {/* Amend toggle — shown above textarea when a single repo is selected */}
-      {showAmend && (
-        <label style={styles.amendLabel} title={l10n.t('Modify the last commit instead of creating a new one. Rewrites history — avoid on shared branches.')}>
-          <input
-            type="checkbox"
-            checked={amend}
-            onChange={() => onAmendToggle(amendRepoId!)}
-            style={{ margin: '0 4px 0 0' }}
-          />
-          {l10n.t('Amend last commit')}
-        </label>
-      )}
-
-      {/* Active Git profile */}
-      {activeProfile && (
-        <div style={styles.profileBar}>
-          <button
-            style={styles.profileIcon}
-            title={l10n.t('Manage Git profiles')}
-            onClick={onOpenProfiles}
-          >
-            <AuthorAvatar authorName={activeProfile.gitName} authorEmail={activeProfile.gitEmail} size={16} />
-          </button>
-          <span style={styles.profileName}>{activeProfile.gitName}</span>
-          <span style={{ flexShrink: 0 }}>·</span>
-          <span style={styles.profileEmail}>{activeProfile.gitEmail}</span>
+      {(showAmend || historyRepoId) && (
+        <div style={styles.fieldBar}>
+          {showAmend && (
+            <label style={styles.amendLabel} title={l10n.t('Modify the last commit instead of creating a new one. Rewrites history — avoid on shared branches.')}>
+              <input
+                type="checkbox"
+                checked={amend}
+                onChange={() => onAmendToggle(amendRepoId!)}
+                style={styles.amendCheck}
+              />
+              {l10n.t('Amend')}
+            </label>
+          )}
+          {historyRepoId && (
+            <button
+              type="button"
+              style={styles.historyBtn(historyHover)}
+              title={l10n.t('Recent commit messages')}
+              onMouseEnter={() => setHistoryHover(true)}
+              onMouseLeave={() => setHistoryHover(false)}
+              onClick={() => onShowHistory(historyRepoId)}
+            >
+              <Codicon name="history" style={{ fontSize: '14px' }} />
+              <span>{l10n.t('History')}</span>
+            </button>
+          )}
         </div>
       )}
-
-      <div style={styles.messagePane}>
+      <div style={styles.messageField(textareaFocused)}>
         <textarea
           ref={textareaRef}
           className="gs-commit-textarea"
-          style={styles.textarea(textareaFocused)}
+          style={styles.textarea}
           value={message}
           onChange={(e) => onMessageChange(e.target.value)}
           onFocus={() => setTextareaFocused(true)}
@@ -524,43 +494,7 @@ export function UnifiedCommitForm({
         </div>
       )}
 
-      {/* Hidden probe: both buttons rendered at full width (label + chevron) to measure whether
-          they'd both fit — kept in sync with the real actionsRow layout below (gap, fullWidth
-          proportions don't matter here since we only compare total content width to available
-          width, not the split between the two buttons). */}
-      <div ref={actionsRowProbeRefCb} aria-hidden="true" style={styles.actionsRowProbe}>
-        <div style={styles.stashBtnProbe}>
-          <Codicon name="git-stash" style={{ fontSize: '14px' }} />
-          <span>{l10n.t('Stash')}</span>
-          <Codicon name="chevron-down" style={{ fontSize: '12px' }} />
-        </div>
-        <div style={styles.stashBtnProbe}>
-          <Codicon name="cloud-upload" style={{ fontSize: '14px' }} />
-          <span>{l10n.t('Commit & Push')}</span>
-          <Codicon name="chevron-down" style={{ fontSize: '12px' }} />
-        </div>
-      </div>
-
-      {/* Amend + actions row */}
-      <div ref={actionsRowRefCb} style={styles.actionsRow}>
-        {hasChanges && !stashButtonCollapsed && (
-        <div style={styles.leftActions}>
-          <DropdownButton
-            variant="secondary"
-            enabled={!!message.trim() && commitTargets.length > 0 && !amend}
-            icon={defaultSaveAction === 'stash' ? 'git-stash' : 'archive'}
-            label={defaultSaveAction === 'stash' ? l10n.t('Stash') : l10n.t('Shelve')}
-            title={l10n.t('Shelve or stash changes')}
-            disabledTitle={amend ? l10n.t('Not available while amending') : l10n.t('Enter a commit message first')}
-            items={[
-              { icon: 'archive', label: l10n.t('Shelve Changes'), onSelect: onShelve },
-              { icon: 'git-stash',    label: l10n.t('Stash Changes'),  onSelect: onStash  },
-            ]}
-            onMainClick={defaultSaveAction === 'stash' ? onStash : onShelve}
-          />
-        </div>
-        )}
-
+      <div style={styles.actionsRow}>
         <div style={styles.rightActions}>
           {rebasing ? (
             <DropdownButton
@@ -705,33 +639,43 @@ const styles = {
     width: '12px',
     height: '12px',
   }),
-  messagePane: {
+  fieldBar: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '2px',
+    flexShrink: 0,
+    minHeight: '22px',
+  } as React.CSSProperties,
+  messageField: (focused: boolean): React.CSSProperties => ({
     flex: 1,
     minHeight: 0,
     display: 'flex',
-  } as React.CSSProperties,
-  textarea: (focused: boolean): React.CSSProperties => ({
+    background: 'var(--vscode-input-background)',
+    border: focused
+      ? '1px solid var(--vscode-focusBorder)'
+      : '1px solid var(--vscode-input-border, rgba(128,128,128,0.35))',
+    borderRadius: '3px',
+    boxShadow: focused ? '0 0 0 1px color-mix(in srgb, var(--vscode-focusBorder) 35%, transparent)' : 'none',
+    overflow: 'hidden',
+    transition: 'border-color 0.12s ease, box-shadow 0.12s ease',
+  }),
+  textarea: {
     flex: 1,
     width: '100%',
     height: '100%',
     minHeight: 0,
     resize: 'none' as const,
     overflow: 'auto',
-    background: 'var(--vscode-input-background)',
+    background: 'transparent',
     color: 'var(--vscode-input-foreground)',
-    border: focused
-      ? '1px solid var(--vscode-focusBorder)'
-      : '1px solid var(--vscode-input-border, rgba(128,128,128,0.35))',
-    borderRadius: '3px',
-    padding: '5px 7px',
+    border: 'none',
+    padding: '6px 8px',
     fontSize: '12px',
     fontFamily: 'var(--vscode-font-family)',
     lineHeight: '1.5',
     outline: 'none',
     boxSizing: 'border-box' as const,
-    boxShadow: focused ? '0 0 0 1px color-mix(in srgb, var(--vscode-focusBorder) 35%, transparent)' : 'none',
-    transition: 'border-color 0.12s ease, box-shadow 0.12s ease',
-  }),
+  } as React.CSSProperties,
   ctxMenu: {
     position: 'fixed' as const,
     zIndex: 9999,
@@ -762,30 +706,6 @@ const styles = {
     flexShrink: 0,
     gap: '6px',
   },
-  // Off-screen width probe for the Stash-button-collapse check (see stashButtonCollapsed) —
-  // mirrors actionsRow's gap so the measured total width lines up with the real layout.
-  actionsRowProbe: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '6px',
-    position: 'fixed' as const,
-    left: '-9999px',
-    top: '-9999px',
-    visibility: 'hidden' as const,
-  } as React.CSSProperties,
-  stashBtnProbe: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '6px',
-    padding: '5px 12px',
-    fontSize: '13px',
-    whiteSpace: 'nowrap' as const,
-  } as React.CSSProperties,
-  leftActions: {
-    display: 'flex',
-    alignItems: 'center',
-    flexShrink: 0,
-  },
   rightActions: {
     flex: 1,
     minWidth: 0,
@@ -804,65 +724,37 @@ const styles = {
   syncArrow: {
     fontSize: '11px',
   } as React.CSSProperties,
-  stashBtn: {
+  historyBtn: (active: boolean): React.CSSProperties => ({
     display: 'flex',
     alignItems: 'center',
-    padding: '3px 8px',
-    background: 'transparent',
+    gap: '4px',
+    height: '22px',
+    padding: '0 6px',
+    background: active ? 'var(--vscode-toolbar-hoverBackground, rgba(128,128,128,0.18))' : 'transparent',
     color: 'var(--vscode-foreground)',
-    border: '1px solid var(--vscode-button-border, rgba(128,128,128,0.35))',
-    borderRadius: '3px',
+    border: 'none',
+    borderRadius: '4px',
     cursor: 'pointer',
-    fontSize: '11px',
+    fontSize: '12px',
     fontFamily: 'var(--vscode-font-family)',
-    opacity: 0.75,
+  }),
+  amendCheck: {
+    width: '13px',
+    height: '13px',
+    margin: 0,
+    accentColor: 'var(--vscode-button-background)',
+    flexShrink: 0,
   } as React.CSSProperties,
   amendLabel: {
     display: 'flex',
     alignItems: 'center',
+    gap: '6px',
+    height: '22px',
+    padding: '0 6px',
     flexShrink: 0,
-    fontSize: '11px',
+    fontSize: '12px',
     cursor: 'pointer',
     color: 'var(--vscode-foreground)',
-    opacity: 0.75,
     userSelect: 'none' as const,
-  } as React.CSSProperties,
-  profileBar: {
-    display: 'flex',
-    alignItems: 'center',
-    flexShrink: 0,
-    gap: '4px',
-    fontSize: '11px',
-    color: 'var(--vscode-foreground)',
-    opacity: 0.75,
-    overflow: 'hidden',
-    minWidth: 0,
-    maxWidth: '100%',
-    marginTop: '4px',
-  } as React.CSSProperties,
-  profileIcon: {
-    background: 'transparent',
-    border: 'none',
-    padding: '0',
-    cursor: 'pointer',
-    display: 'flex',
-    alignItems: 'center',
-    flexShrink: 0,
-  } as React.CSSProperties,
-  profileName: {
-    fontWeight: 600,
-    flexShrink: 1,
-    minWidth: '30px',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap' as const,
-  } as React.CSSProperties,
-  profileEmail: {
-    flex: '1 1 auto',
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap' as const,
-    opacity: 0.75,
   } as React.CSSProperties,
 };

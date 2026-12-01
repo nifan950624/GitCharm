@@ -106,13 +106,13 @@ export class GitService {
   // value after an operation whose watcher event hasn't arrived yet.
 
   private refCache = new Map<string, { fingerprint: string; value: Promise<unknown>; createdAt: number }>();
-  /** Bumped when a pull, fetch or push moves refs, so an in-flight fingerprint from before that cannot be reused. */
+  /** Bumped when refs move, so an in-flight fingerprint from before that cannot be reused. */
   private cacheEpoch = 0;
   /** Ahead/behind for the current HEAD and upstream tip. A file edit moves neither, so status refreshes reuse it. */
   private aheadBehindCache?: { head: string; upstream: string; ahead: number; behind: number };
   /**
-   * Set by the workspace manager. A pull or fetch often finishes after the ref watcher has
-   * already published a branch list, and on macOS that watcher sometimes misses the write
+   * Set by the workspace manager. Any operation that moves a branch can finish after the ref
+   * watcher has already published a list, and on macOS that watcher sometimes misses the write
    * entirely — without this the ahead/behind badge stays until the next fetch.
    */
   onRefsChanged?: () => void;
@@ -191,6 +191,15 @@ export class GitService {
   private afterRefsChanged(): void {
     this.invalidateRefCache();
     this.onRefsChanged?.();
+  }
+
+  /** A command that moves HEAD or a branch ref, then a status refresh even if the watcher missed it. */
+  private async changingRefs<T>(run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } finally {
+      this.afterRefsChanged();
+    }
   }
 
   private async cachedWith<T>(key: string, compute: () => Promise<T>, fingerprint: string | null): Promise<T> {
@@ -296,6 +305,22 @@ export class GitService {
     } catch {
       return undefined;
     }
+  }
+
+  /**
+   * Ahead/behind for a branch that has an upstream. Prefer the live count: the editor's
+   * cached pair stays put across a reset, commit, rebase or merge until a later fetch.
+   */
+  private async liveAheadBehind(
+    upstream: { remote: string; name: string } | undefined,
+    cachedAhead: number | undefined,
+    cachedBehind: number | undefined,
+  ): Promise<{ ahead: number; behind: number } | undefined> {
+    if (!upstream) return undefined;
+    const live = await this.aheadBehindCounts();
+    if (live) return live;
+    if (cachedAhead === undefined || cachedBehind === undefined) return undefined;
+    return { ahead: cachedAhead, behind: cachedBehind };
   }
 
   /** Read status directly from git (bypasses VSCode's cached state). */
@@ -585,10 +610,8 @@ export class GitService {
         isHead: true,
         isRemote: false,
         upstream: head?.upstream ? `${head.upstream.remote}/${head.upstream.name}` : undefined,
-        // Without an upstream there is nothing to be ahead of or behind: VS Code still reports 0/0.
-        aheadBehind: (head?.upstream && head.ahead !== undefined && head.behind !== undefined)
-          ? { ahead: head.ahead, behind: head.behind }
-          : undefined,
+        // VS Code's HEAD.ahead/behind lags a reset, commit or rebase the same way it lags a pull.
+        aheadBehind: await this.liveAheadBehind(head?.upstream, head?.ahead, head?.behind),
         detachedTag,
         detachedHash,
         detachedFullHash,
@@ -694,7 +717,8 @@ export class GitService {
           isRemote: false,
           upstream: tracking.get(name)?.upstream,
           upstreamGone: goneBranches.has(name),
-          lastCommitHash: ref.commit ?? tipMetadata.get(name)?.hash,
+          // for-each-ref is the tip git just wrote. VS Code's ref.commit lags a reset or commit.
+          lastCommitHash: tipMetadata.get(name)?.hash ?? ref.commit,
           lastCommitDate: tipMetadata.get(name)?.date,
           lastCommitDateRelative: tipMetadata.get(name)?.dateRelative,
           lastCommitMessage: tipMetadata.get(name)?.message,
@@ -721,7 +745,7 @@ export class GitService {
           isHead: false,
           isRemote: true,
           remoteName,
-          lastCommitHash: ref.commit ?? tipMetadata.get(name)?.hash,
+          lastCommitHash: tipMetadata.get(name)?.hash ?? ref.commit,
           lastCommitDate: tipMetadata.get(name)?.date,
           lastCommitDateRelative: tipMetadata.get(name)?.dateRelative,
           lastCommitMessage: tipMetadata.get(name)?.message,
@@ -1618,6 +1642,7 @@ export class GitService {
   async commit(message: string, amend: boolean, credentials?: { gitName: string; gitEmail: string }, log?: (s: string) => void): Promise<string> {
     log?.(`GitService.commit — credentials=${JSON.stringify(credentials)} amend=${amend}`);
     await guardProtectedBranch('commit', this.rootPath, await this.headBranchName());
+    return this.changingRefs(async () => {
     const signoff = vscode.workspace.getConfiguration('gitcharm').get<boolean>('commitSignoff', false);
     if (credentials?.gitName && credentials?.gitEmail) {
       const flags = [
@@ -1639,6 +1664,7 @@ export class GitService {
     }
     const result = await this.git.commit(message, undefined, { ...(amend ? { '--amend': null } : {}), ...(signoff ? { '--signoff': null } : {}) });
     return result.summary.changes.toString();
+    });
   }
 
   /**
@@ -1727,15 +1753,17 @@ export class GitService {
     // `rebase --continue` opens an editor for the commit being replayed. core.editor=true
     // is the no-op shell builtin, so the stored message is accepted unchanged and the
     // command never blocks — simple-git needs allowUnsafeEditor to let the override past.
-    let error: unknown;
-    try {
-      await createGit(this.rootPath, { unsafe: { allowUnsafeEditor: true } })
-        .raw(['-c', 'core.editor=true', 'rebase', '--continue']);
-    } catch (e: unknown) {
-      error = e;
-    }
-    await this.finishRebaseStash(!error);
-    if (error) throw error;
+    await this.changingRefs(async () => {
+      let error: unknown;
+      try {
+        await createGit(this.rootPath, { unsafe: { allowUnsafeEditor: true } })
+          .raw(['-c', 'core.editor=true', 'rebase', '--continue']);
+      } catch (e: unknown) {
+        error = e;
+      }
+      await this.finishRebaseStash(!error);
+      if (error) throw error;
+    });
   }
 
   // Raw git rather than vsRepo() — getMergeRebaseState() (which the panel uses to decide
@@ -1743,24 +1771,28 @@ export class GitService {
   // state can disagree with it (e.g. once conflicts are staged); using the same source
   // for both the check and the action avoids Abort silently no-op'ing against stale state.
   async abortMerge(): Promise<void> {
-    await this.git.raw(['merge', '--abort']);
+    await this.changingRefs(() => this.git.raw(['merge', '--abort']));
   }
 
   async abortRebase(): Promise<void> {
-    await this.git.raw(['rebase', '--abort']);
-    await this.restoreRebaseStash();
+    await this.changingRefs(async () => {
+      await this.git.raw(['rebase', '--abort']);
+      await this.restoreRebaseStash();
+    });
   }
 
   async rebaseSkip(): Promise<void> {
-    let error: unknown;
-    try {
-      await createGit(this.rootPath, { unsafe: { allowUnsafeEditor: true } })
-        .raw(['-c', 'core.editor=true', 'rebase', '--skip']);
-    } catch (e: unknown) {
-      error = e;
-    }
-    await this.finishRebaseStash(!error);
-    if (error) throw error;
+    await this.changingRefs(async () => {
+      let error: unknown;
+      try {
+        await createGit(this.rootPath, { unsafe: { allowUnsafeEditor: true } })
+          .raw(['-c', 'core.editor=true', 'rebase', '--skip']);
+      } catch (e: unknown) {
+        error = e;
+      }
+      await this.finishRebaseStash(!error);
+      if (error) throw error;
+    });
   }
 
   /**
@@ -1881,6 +1913,10 @@ export class GitService {
    * the git dir, where the exec lines of a rebase resumed later (even after a reload) still find them.
    */
   async interactiveRebase(upstream: string | null, plan: RebasePlanEntry[], subjects: ReadonlyMap<string, string>, autostash: boolean): Promise<void> {
+    await this.changingRefs(() => this.runInteractiveRebase(upstream, plan, subjects, autostash));
+  }
+
+  private async runInteractiveRebase(upstream: string | null, plan: RebasePlanEntry[], subjects: ReadonlyMap<string, string>, autostash: boolean): Promise<void> {
     const dir = path.join(await this.gitDir(), 'gitcharm-rebase');
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
@@ -2169,6 +2205,7 @@ export class GitService {
   }
 
   async checkout(branchName: string, createNew?: boolean, from?: string): Promise<void> {
+    await this.changingRefs(async () => {
     this._pendingDetachedTag = undefined;
     const vsRepo = this.vsRepo();
     if (vsRepo) {
@@ -2217,24 +2254,27 @@ export class GitService {
       return;
     }
     await this.git.checkout(branchName);
+    });
   }
 
   async checkoutDetached(ref: string): Promise<void> {
     // VS Code's Repository.checkout(treeish) has no detached option and would follow
     // a branch name instead of detaching from it, so this always shells out directly.
     this._pendingDetachedTag = undefined;
-    await this.git.raw(['checkout', '--detach', ref]);
+    await this.changingRefs(() => this.git.raw(['checkout', '--detach', ref]));
   }
 
   async checkoutDetachedForce(ref: string): Promise<void> {
     this._pendingDetachedTag = undefined;
-    await this.git.raw(['checkout', '--detach', '-f', ref]);
+    await this.changingRefs(() => this.git.raw(['checkout', '--detach', '-f', ref]));
   }
 
   async createBranch(branchName: string, from?: string): Promise<void> {
-    const vsRepo = this.vsRepo();
-    if (vsRepo) { await vsRepo.createBranch(branchName, false, from); return; }
-    await this.git.branch(from ? [branchName, from] : [branchName]);
+    await this.changingRefs(async () => {
+      const vsRepo = this.vsRepo();
+      if (vsRepo) { await vsRepo.createBranch(branchName, false, from); return; }
+      await this.git.branch(from ? [branchName, from] : [branchName]);
+    });
   }
 
   /**
@@ -2243,6 +2283,7 @@ export class GitService {
    * callers must not report that as a completed merge.
    */
   async merge(from: string): Promise<{ upToDate: boolean }> {
+    return this.changingRefs(async () => {
     const before = await this.getFullHash();
     try {
       await this.git.merge([from]);
@@ -2267,6 +2308,7 @@ export class GitService {
       await this.git.stash(['pop']);
     }
     return { upToDate: !!before && before === await this.getFullHash() };
+    });
   }
 
   async rebase(onto: string): Promise<void> {
@@ -2274,16 +2316,20 @@ export class GitService {
   }
 
   private async rebaseOnto(onto: string): Promise<void> {
-    const vsRepo = this.vsRepo();
-    // Same gap as pullRebase: the API object can exist without a rebase method.
-    if (vsRepo && typeof vsRepo.rebase === 'function') { await vsRepo.rebase(onto); return; }
-    await this.git.rebase([onto]);
+    await this.changingRefs(async () => {
+      const vsRepo = this.vsRepo();
+      // Same gap as pullRebase: the API object can exist without a rebase method.
+      if (vsRepo && typeof vsRepo.rebase === 'function') { await vsRepo.rebase(onto); return; }
+      await this.git.rebase([onto]);
+    });
   }
 
   async deleteBranch(branchName: string, force: boolean): Promise<void> {
-    const vsRepo = this.vsRepo();
-    if (vsRepo) { await vsRepo.deleteBranch(branchName, force); return; }
-    await this.git.deleteLocalBranch(branchName, force);
+    await this.changingRefs(async () => {
+      const vsRepo = this.vsRepo();
+      if (vsRepo) { await vsRepo.deleteBranch(branchName, force); return; }
+      await this.git.deleteLocalBranch(branchName, force);
+    });
   }
 
   /** Deletes a branch on the remote itself (`git push <remote> --delete <branch>`), not just
@@ -2295,7 +2341,7 @@ export class GitService {
   }
 
   async deleteRemoteBranch(remote: string, branchName: string): Promise<void> {
-    await this.git.raw(['push', remote, '--delete', `refs/heads/${branchName}`]);
+    await this.changingRefs(() => this.git.raw(['push', remote, '--delete', `refs/heads/${branchName}`]));
   }
 
   /**
@@ -2327,12 +2373,12 @@ export class GitService {
 
   async checkoutForce(branchName: string): Promise<void> {
     // VS Code API has no force checkout — use simple-git
-    await this.git.checkout(['-f', branchName]);
+    await this.changingRefs(() => this.git.checkout(['-f', branchName]));
   }
 
   async renameBranch(oldName: string, newName: string): Promise<void> {
     // VS Code API has no renameBranch — use simple-git
-    await this.git.branch(['-m', oldName, newName]);
+    await this.changingRefs(() => this.git.branch(['-m', oldName, newName]));
   }
 
   async pullFromRemote(remote: string, branch: string, rebase: boolean): Promise<void> {
@@ -2409,7 +2455,7 @@ export class GitService {
   }
 
   async cherryPick(hash: string): Promise<void> {
-    await this.git.raw(['cherry-pick', hash]);
+    await this.changingRefs(() => this.git.raw(['cherry-pick', hash]));
   }
 
   async cherryPickFile(hash: string, filePath: string, oldPath?: string): Promise<void> {
@@ -2446,19 +2492,19 @@ export class GitService {
   }
 
   async cherryPickContinue(): Promise<void> {
-    await this.git.raw(['cherry-pick', '--continue', '--no-edit']);
+    await this.changingRefs(() => this.git.raw(['cherry-pick', '--continue', '--no-edit']));
   }
 
   async cherryPickSkip(): Promise<void> {
-    await this.git.raw(['cherry-pick', '--skip']);
+    await this.changingRefs(() => this.git.raw(['cherry-pick', '--skip']));
   }
 
   async cherryPickAbort(): Promise<void> {
-    await this.git.raw(['cherry-pick', '--abort']);
+    await this.changingRefs(() => this.git.raw(['cherry-pick', '--abort']));
   }
 
   async revertCommit(hash: string): Promise<void> {
-    await this.git.raw(['revert', '--no-edit', hash]);
+    await this.changingRefs(() => this.git.raw(['revert', '--no-edit', hash]));
   }
 
   async revertFileToParent(hash: string, filePath: string): Promise<void> {
@@ -2469,15 +2515,15 @@ export class GitService {
   }
 
   async revertContinue(): Promise<void> {
-    await this.git.raw(['revert', '--continue', '--no-edit']);
+    await this.changingRefs(() => this.git.raw(['revert', '--continue', '--no-edit']));
   }
 
   async revertAbort(): Promise<void> {
-    await this.git.raw(['revert', '--abort']);
+    await this.changingRefs(() => this.git.raw(['revert', '--abort']));
   }
 
   async resetTo(hash: string, mode: 'soft' | 'mixed' | 'hard'): Promise<void> {
-    await this.git.raw(['reset', `--${mode}`, hash]);
+    await this.changingRefs(() => this.git.raw(['reset', `--${mode}`, hash]));
   }
 
   async createPatch(hash: string): Promise<string> {
@@ -2529,26 +2575,28 @@ export class GitService {
   }
 
   async undoCommit(): Promise<void> {
-    const parentCount = await this.git.raw(['rev-list', '--count', 'HEAD']).then(s => parseInt(s.trim(), 10)).catch(() => 0);
-    if (parentCount <= 1) {
-      // First commit: unstage all files and delete HEAD so the branch goes back to unborn state
-      await this.git.raw(['rm', '-r', '--cached', '.']);
-      await this.git.raw(['update-ref', '-d', 'HEAD']);
-    } else {
-      await this.git.raw(['reset', '--soft', 'HEAD~1']);
-    }
+    await this.changingRefs(async () => {
+      const parentCount = await this.git.raw(['rev-list', '--count', 'HEAD']).then(s => parseInt(s.trim(), 10)).catch(() => 0);
+      if (parentCount <= 1) {
+        // First commit: unstage all files and delete HEAD so the branch goes back to unborn state
+        await this.git.raw(['rm', '-r', '--cached', '.']);
+        await this.git.raw(['update-ref', '-d', 'HEAD']);
+      } else {
+        await this.git.raw(['reset', '--soft', 'HEAD~1']);
+      }
+    });
   }
 
   async editCommitMessage(message: string): Promise<void> {
-    await this.git.raw(['commit', '--amend', '-m', message]);
+    await this.changingRefs(() => this.git.raw(['commit', '--amend', '-m', message]));
   }
 
   async rewordCommit(newMessage: string): Promise<void> {
-    await this.git.raw(['commit', '--amend', '-m', newMessage]);
+    await this.changingRefs(() => this.git.raw(['commit', '--amend', '-m', newMessage]));
   }
 
   async createBranchFromCommit(name: string, hash: string): Promise<void> {
-    await this.git.raw(['checkout', '-b', name, hash]);
+    await this.changingRefs(() => this.git.raw(['checkout', '-b', name, hash]));
   }
 
   async createTag(name: string, hash: string): Promise<void> {
@@ -2633,12 +2681,14 @@ export class GitService {
   }
 
   async checkoutTag(name: string): Promise<void> {
-    await this.git.raw(['checkout', name]);
-    this._pendingDetachedTag = name;
+    await this.changingRefs(async () => {
+      await this.git.raw(['checkout', name]);
+      this._pendingDetachedTag = name;
+    });
   }
 
   async mergeTag(name: string): Promise<void> {
-    await this.git.raw(['merge', name]);
+    await this.changingRefs(() => this.git.raw(['merge', name]));
   }
 
   // Refs that point AT this commit — never branches that merely contain it.
@@ -2715,15 +2765,33 @@ export class GitService {
     };
   }
 
-  async getLastCommitMessage(): Promise<string> {
-    const vsRepo = this.vsRepo();
-    if (vsRepo) {
-      try {
-        const commit = await vsRepo.getCommit('HEAD');
-        return commit.message;
-      } catch { /* */ }
+  async getHeadHash(): Promise<string | undefined> {
+    try {
+      return (await this.git.raw(['rev-parse', 'HEAD'])).trim() || undefined;
+    } catch {
+      return undefined;
     }
-    return (await this.git.log(['-1', '--format=%s'])).latest?.message ?? '';
+  }
+
+  async getLastCommitMessage(): Promise<string> {
+    // The full message, body included. `%s` is only the subject, and VS Code's cached
+    // HEAD message lags an amend the same way its ahead/behind count does.
+    const raw = await this.git.raw(['log', '-1', '--pretty=format:%B']).catch(() => '');
+    return raw.replace(/\s+$/, '');
+  }
+
+  /** Recent commit messages, newest first, with duplicates dropped. Amend and the message menu both read these. */
+  async getRecentCommitMessages(limit = 20): Promise<string[]> {
+    const raw = await this.git.raw(['log', '-n', String(limit), '--pretty=format:%B%x1e']).catch(() => '');
+    const seen = new Set<string>();
+    const messages: string[] = [];
+    for (const part of raw.split('\x1e')) {
+      const message = part.replace(/^\n+/, '').replace(/\s+$/, '');
+      if (!message || seen.has(message)) continue;
+      seen.add(message);
+      messages.push(message);
+    }
+    return messages;
   }
 
   // ── Stash operations ──────────────────────────────────────────────────────
@@ -2899,7 +2967,7 @@ export class GitService {
     const status = await this.git.status();
     if (status.detached) {
       // In detached HEAD: fetch then checkout the latest commit on the tracked ref.
-      await this.git.fetch();
+      await this.changingRefs(() => this.git.fetch());
       return vscode.l10n.t('fetched (detached HEAD — use Update Submodule to advance to a new commit)');
     }
     return rebase ? this.pullRebase() : this.pull();
@@ -3071,6 +3139,10 @@ export class GitService {
   }
 
   async createWorktree(worktreePath: string, opts: { branch?: string; newBranch?: string; commitish?: string; noTrack?: boolean }): Promise<void> {
+    await this.changingRefs(() => this.addWorktree(worktreePath, opts));
+  }
+
+  private async addWorktree(worktreePath: string, opts: { branch?: string; newBranch?: string; commitish?: string; noTrack?: boolean }): Promise<void> {
     const args = ['worktree', 'add'];
     if (opts.newBranch) {
       args.push('-b', opts.newBranch);

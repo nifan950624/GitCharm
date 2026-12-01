@@ -94,6 +94,8 @@ export interface FileStatus {
   status: GitFileStatus;
   staged: boolean;
   unstaged: boolean;
+  /** Shown while Amend is on. The path has no working-tree change of its own. */
+  amendOnly?: boolean;
 }
 
 export interface DiffLine {

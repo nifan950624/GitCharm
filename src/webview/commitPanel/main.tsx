@@ -28,13 +28,44 @@ import { ResizeHandle } from '../shared/ResizeHandle';
 import { handleTreeNavKeyDown } from '../shared/keyboardNav';
 import type { CommitToHostMsg, HostToCommitMsg, ShelveEntry, StashEntry, UnpushedCommit, WorktreeEntry, RepoPullRequests, ForgeProvider, PullRequestSummary, RepoIssues, IssueSummary } from '../shared/msgTypes';
 import type { CommitPanelConfig } from '../../host/types/messages';
-import type { FileStatus, RepoStatus } from '../shared/types';
+import type { FileStatus, GitFileStatus, RepoStatus } from '../shared/types';
 import { CHANGELIST_DEFAULT_ID, CHANGELIST_UNVERSIONED_ID } from '../shared/types';
 import type { ViewAndSortUserPrefs } from '../../host/types/settings';
 import { sortRepos } from './repoSort';
 
 function generateId() {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+/** A file from the commit being amended. `diffStatus` is the git name-status letter. */
+type AmendFile = FileStatus & { diffStatus: string };
+
+function commitLetterToStatus(code: string): GitFileStatus {
+  switch (code) {
+    case 'A': return 'added';
+    case 'D': return 'deleted';
+    case 'R': return 'renamed';
+    case 'C': return 'copied';
+    case 'U': return 'conflicted';
+    default: return 'modified';
+  }
+}
+
+function isAmendOnlyPath(files: Record<string, AmendFile[]>, repos: RepoStatus[], repoId: string, filePath: string): boolean {
+  if (!files[repoId]?.some(f => f.path === filePath && f.amendOnly)) return false;
+  const repo = repos.find(r => r.repoId === repoId);
+  if (!repo) return true;
+  return !repo.stagedFiles.some(f => f.path === filePath) && !repo.unstagedFiles.some(f => f.path === filePath);
+}
+
+function withAmendFiles(repos: RepoStatus[], amendFiles: Record<string, AmendFile[]>, flags: Record<string, boolean>): RepoStatus[] {
+  return repos.map(r => {
+    if (!(flags[r.repoId] ?? false)) return r;
+    const real = new Set([...r.stagedFiles, ...r.unstagedFiles].map(f => f.path));
+    const extra = (amendFiles[r.repoId] ?? []).filter(f => !real.has(f.path));
+    if (extra.length === 0) return r;
+    return { ...r, stagedFiles: [...r.stagedFiles, ...extra] };
+  });
 }
 
 /** Caps tab badge counts at "99+" so a large number never stretches the tab bar. */
@@ -62,6 +93,21 @@ function dynItems(items: ContextMenuEntry[], n: number): ContextMenuEntry[] {
 // ── Context menu items ────────────────────────────────────────────────────────
 
 const revealOsLabel = () => l10n.t('Reveal in File Manager');
+
+const AMEND_FILE_CONTEXT_ITEMS = (): ContextMenuEntry[] => [
+  { id: 'diff',            label: l10n.t('Show Diff'),           icon: 'diff' },
+  { id: 'compare-with',    label: l10n.t('Compare with…'),       icon: 'git-compare' },
+  { id: 'file-history',    label: l10n.t('Show File History'),   icon: 'history' },
+  { separator: true },
+  { id: 'refresh',         label: l10n.t('Refresh'),             icon: 'refresh' },
+];
+
+const AMEND_FOLDER_CONTEXT_ITEMS = (): ContextMenuEntry[] => [
+  { id: 'compare-with', label: l10n.t('Compare with…'),    icon: 'git-compare' },
+  { id: 'file-history', label: l10n.t('Show History'),     icon: 'history' },
+  { separator: true },
+  { id: 'refresh',      label: l10n.t('Refresh'),          icon: 'refresh' },
+];
 
 const FILE_CONTEXT_ITEMS = (): ContextMenuEntry[] => [
   { id: 'rollback',        label: l10n.t('Rollback'),            icon: 'discard' },
@@ -324,6 +370,11 @@ function App() {
   const prevUnstagedCountsRef = useRef<Map<string, number>>(new Map());
   // The in-flight commit, so its message is only cleared once the commit succeeded.
   const pendingCommitRef = useRef<{ requestId: string; repoIds: string[] } | null>(null);
+  /** The draft replaced when Amend is turned on, restored when it is turned off. */
+  const amendDraftRef = useRef<{ requestId: string; draft: string } | null>(null);
+  /** Files changed by HEAD, shown in the commit list while Amend is on. */
+  const [amendFiles, setAmendFiles] = useState<Record<string, AmendFile[]>>({});
+  const amendFilesReqRef = useRef<Record<string, string>>({});
 
   // Persist the commit message draft to workspaceState (host-side), debounced so typing
   // doesn't post a message per keystroke. Scoped per-workspace by the host, unlike the
@@ -571,11 +622,20 @@ function App() {
             // Only repos that actually committed consume the message/amend flag — a
             // rejecting hook or missing identity in one repo of a multi-repo commit
             // must not cost the user what they typed for the repos that did succeed.
+            const clearAmendFor = (ids: string[]) => {
+              ids.forEach(id => store.clearAmend(id));
+              setAmendFiles(prev => {
+                if (!ids.some(id => id in prev)) return prev;
+                const next = { ...prev };
+                for (const id of ids) delete next[id];
+                return next;
+              });
+            };
             if (msg.ok) {
               if (!keepCommitMessageRef.current) store.setCommitMessage('');
-              repoIds.forEach(id => store.clearAmend(id));
+              clearAmendFor(repoIds);
             } else if (msg.succeededRepoIds?.length) {
-              msg.succeededRepoIds.forEach(id => store.clearAmend(id));
+              clearAmendFor(msg.succeededRepoIds);
             }
           }
           if (msg.ok) {
@@ -586,11 +646,39 @@ function App() {
             notifyError(msg.error);
           }
           break;
-        case 'COMMIT_LAST_COMMIT_MESSAGE_RESULT':
-          if (msg.message && !useCommitStore.getState().commitMessage.trim()) {
+        case 'COMMIT_LAST_COMMIT_MESSAGE_RESULT': {
+          const pending = amendDraftRef.current;
+          // Skip the fill once the user has edited the box while the message was loading.
+          if (pending?.requestId === msg.requestId && msg.message && useCommitStore.getState().commitMessage === pending.draft) {
             store.setCommitMessage(msg.message);
           }
           break;
+        }
+        case 'COMMIT_AMEND_FILES_RESULT': {
+          if (amendFilesReqRef.current[msg.repoId] !== msg.requestId) break;
+          if (!(useCommitStore.getState().amendFlags[msg.repoId] ?? false)) break;
+          const files: AmendFile[] = msg.files.map(f => ({
+            repoId: msg.repoId,
+            path: f.path,
+            absolutePath: f.absolutePath,
+            ...(f.oldPath ? { oldPath: f.oldPath } : {}),
+            status: commitLetterToStatus(f.status),
+            diffStatus: f.status,
+            staged: true,
+            unstaged: false,
+            amendOnly: true,
+          }));
+          setAmendFiles(prev => ({ ...prev, [msg.repoId]: files }));
+          const state = useCommitStore.getState();
+          const repo = state.status?.repos.find(r => r.repoId === msg.repoId);
+          const noFiles = !repo || (repo.stagedFiles.length === 0 && repo.unstagedFiles.length === 0);
+          if (noFiles && state.isCollapsed(msg.repoId)) state.toggleCollapsed(msg.repoId);
+          const noStaged = !repo || repo.stagedFiles.length === 0;
+          if (noStaged && files.length > 0 && state.isCollapsed('vscode-section:staged')) state.toggleCollapsed('vscode-section:staged');
+          const stagedRepoKey = `vscode-repo-staged:${msg.repoId}`;
+          if (noStaged && files.length > 0 && state.isCollapsed(stagedRepoKey)) state.toggleCollapsed(stagedRepoKey);
+          break;
+        }
         case 'COMMIT_SET_MESSAGE':
           if (msg.ifEmpty && useCommitStore.getState().commitMessage.trim()) break;
           if (msg.ifEquals !== undefined && useCommitStore.getState().commitMessage.trim() !== msg.ifEquals.trim()) break;
@@ -1015,16 +1103,60 @@ function App() {
   // ── Diff open ─────────────────────────────────────────────────────────────
   const openDiff = useCallback((repoId: string, filePath: string) => {
     const repoStatus = store.status?.repos.find(r => r.repoId === repoId);
+    const inWorkTree = (repoStatus?.stagedFiles.some(f => f.path === filePath) ?? false)
+      || (repoStatus?.unstagedFiles.some(f => f.path === filePath) ?? false);
+    const amended = !inWorkTree ? amendFiles[repoId]?.find(f => f.path === filePath && f.amendOnly) : undefined;
+    if (amended) {
+      send({
+        type: 'COMMIT_OPEN_DIFF',
+        repoId,
+        filePath,
+        staged: false,
+        commit: { status: amended.diffStatus, ...(amended.oldPath ? { oldPath: amended.oldPath } : {}) },
+      });
+      return;
+    }
     const isStaged = repoStatus?.stagedFiles.some(f => f.path === filePath) ?? false;
     send({ type: 'COMMIT_OPEN_DIFF', repoId, filePath, staged: isStaged });
-  }, [store.status, send]);
+  }, [store.status, send, amendFiles]);
 
   const { hiddenRepoIds, hideReposWithoutChanges, repoSortMode } = store.viewAndSort;
   const allRepos = store.status?.repos ?? [];
   const visibleRepos = hiddenRepoIds.length > 0 ? allRepos.filter(r => !hiddenRepoIds.includes(r.repoId)) : allRepos;
   const repos = sortRepos(visibleRepos, repoSortMode, store.repoMetas);
-  const changedRepos = repos.filter(r => r.stagedFiles.length > 0 || r.unstagedFiles.length > 0);
-  const changesRepos = hideReposWithoutChanges ? changedRepos : repos;
+  const amending = (repoId: string) => store.amendFlags[repoId] ?? false;
+  const changedRepos = repos.filter(r => r.stagedFiles.length > 0 || r.unstagedFiles.length > 0 || amending(r.repoId));
+  const formRepos = hideReposWithoutChanges ? changedRepos : repos;
+  const changesRepos = withAmendFiles(formRepos, amendFiles, store.amendFlags);
+  const realRepos = store.status?.repos ?? [];
+  const fileIsAmendOnly = (repoId: string, filePath: string) => isAmendOnlyPath(amendFiles, realRepos, repoId, filePath);
+  const isFileSelected = (repoId: string, path: string) => fileIsAmendOnly(repoId, path) || store.isFileSelected(repoId, path);
+  const onToggleFile = (repoId: string, path: string) => {
+    if (fileIsAmendOnly(repoId, path)) return;
+    store.toggleFileSelection(repoId, path);
+  };
+  const onSetFiles = (repoId: string, paths: string[], selected: boolean) => {
+    store.setFileSelections(repoId, paths.filter(p => !fileIsAmendOnly(repoId, p)), selected);
+  };
+  const discardWorkingFiles = (files: FileStatus[]) => {
+    const working = files.filter(f => !f.amendOnly);
+    if (working.length === 0) return;
+    if (working.length === 1) {
+      send({ type: 'COMMIT_DISCARD_FILE', requestId: generateId(), repoId: working[0].repoId, path: working[0].path });
+    } else {
+      send({ type: 'COMMIT_DISCARD_FILES', requestId: generateId(), files: working.map(f => ({ repoId: f.repoId, path: f.path })) });
+    }
+  };
+  const stageWorking = (repoId: string, paths: string[]) => {
+    const real = paths.filter(p => !fileIsAmendOnly(repoId, p));
+    if (real.length === 0) return;
+    send({ type: 'COMMIT_STAGE_FILES', requestId: generateId(), repoId, paths: real });
+  };
+  const unstageWorking = (repoId: string, paths: string[]) => {
+    const real = paths.filter(p => !fileIsAmendOnly(repoId, p));
+    if (real.length === 0) return;
+    send({ type: 'COMMIT_UNSTAGE_FILES', requestId: generateId(), repoId, paths: real });
+  };
   const metaMap = new Map(store.repoMetas.map(m => [m.id, m]));
   const multiRepo = repos.length >= 1;
   const changesMultiRepo = changesRepos.length >= 1;
@@ -1137,6 +1269,7 @@ function App() {
   const handleContextMenuSelect = useCallback((id: string) => {
     const file = ctxMenu?.file;
     if (!file) return;
+    if (file.amendOnly && (id === 'stage' || id === 'unstage' || id === 'rollback' || id === 'shelve' || id === 'stash' || id === 'gitignore' || id === 'delete')) return;
     switch (id) {
       case 'stage':
         send({ type: 'COMMIT_STAGE_FILES', requestId: generateId(), repoId: file.repoId, paths: [file.path] });
@@ -1180,21 +1313,28 @@ function App() {
   const handleFolderContextMenuSelect = useCallback((id: string) => {
     const ctx = folderCtxMenu;
     if (!ctx) return;
+    const working = ctx.files.filter(f => !f.amendOnly);
+    const workingPaths = working.map(f => f.path);
     switch (id) {
       case 'stage':
-        send({ type: 'COMMIT_STAGE_FILES', requestId: generateId(), repoId: ctx.repoId, paths: ctx.files.map(f => f.path) });
+        if (workingPaths.length === 0) break;
+        send({ type: 'COMMIT_STAGE_FILES', requestId: generateId(), repoId: ctx.repoId, paths: workingPaths });
         break;
       case 'unstage':
-        send({ type: 'COMMIT_UNSTAGE_FILES', requestId: generateId(), repoId: ctx.repoId, paths: ctx.files.map(f => f.path) });
+        if (workingPaths.length === 0) break;
+        send({ type: 'COMMIT_UNSTAGE_FILES', requestId: generateId(), repoId: ctx.repoId, paths: workingPaths });
         break;
       case 'rollback':
-        send({ type: 'COMMIT_DISCARD_FILES', requestId: generateId(), files: ctx.files.map(f => ({ repoId: f.repoId, path: f.path })) });
+        if (working.length === 0) break;
+        send({ type: 'COMMIT_DISCARD_FILES', requestId: generateId(), files: working.map(f => ({ repoId: f.repoId, path: f.path })) });
         break;
       case 'shelve':
-        send({ type: 'SHELVE_PUSH', requestId: generateId(), repoId: ctx.repoId, name: 'Changes', paths: ctx.files.map(f => f.path) });
+        if (workingPaths.length === 0) break;
+        send({ type: 'SHELVE_PUSH', requestId: generateId(), repoId: ctx.repoId, name: 'Changes', paths: workingPaths });
         break;
       case 'stash':
-        doStash(ctx.repoId, 'Changes', ctx.files.map(f => f.path));
+        if (workingPaths.length === 0) break;
+        doStash(ctx.repoId, 'Changes', workingPaths);
         break;
       case 'compare-with':
         send({ type: 'COMMIT_COMPARE_FOLDER_WITH', repoId: ctx.repoId, folderPath: ctx.folderPath });
@@ -1206,6 +1346,7 @@ function App() {
         send({ type: 'COMMIT_ADD_TO_GITIGNORE', repoId: ctx.repoId, entryPath: ctx.folderPath });
         break;
       case 'delete':
+        if (working.length === 0) break;
         send({ type: 'COMMIT_DELETE_FOLDER', requestId: generateId(), repoId: ctx.repoId, folderPath: ctx.folderPath });
         break;
       case 'refresh':
@@ -1463,22 +1604,22 @@ function App() {
     const freshState = useCommitStore.getState();
     const currentRepos = freshState.status?.repos ?? [];
 
-    // Amend is only ever valid when exactly one repo is the commit target and that repo
-    // is ahead of its upstream — the same condition that shows the Amend checkbox in
-    // UnifiedCommitForm. amendFlags can stay "armed" after the checkbox is hidden (e.g.
-    // after a push drops `ahead` to 0, or after switching to a multi-repo selection), so
-    // re-check the condition here rather than trusting the stored flag as-is.
+    // Amend applies only when exactly one repo is the commit target — the same condition
+    // that shows the checkbox. The flag can stay armed after that selection goes away
+    // (several repos, or nothing left to commit), so re-check it here.
     const resolveAmend = (repoId: string, targetCount: number): boolean => {
       if (targetCount !== 1) return false;
-      if (!(freshState.amendFlags[repoId] ?? false)) return false;
-      const repoStatus = currentRepos.find(rs => rs.repoId === repoId);
-      return (repoStatus?.branch.aheadBehind?.ahead ?? 0) > 0;
+      return freshState.amendFlags[repoId] ?? false;
     };
 
     // In vscode mode, commit only what's already staged — no stage/unstage manipulation
     if (freshState.changesViewMode === 'vscode') {
       const selectedSet = vscodeSelectedRepos;
-      const candidates = currentRepos.filter(r => r.stagedFiles.length > 0 && selectedSet.has(r.repoId));
+      let candidates = currentRepos.filter(r => r.stagedFiles.length > 0 && selectedSet.has(r.repoId));
+      if (candidates.length === 0) {
+        const amending = currentRepos.filter(r => selectedSet.has(r.repoId) && (freshState.amendFlags[r.repoId] ?? false));
+        if (amending.length === 1) candidates = amending;
+      }
       const targets = candidates.map(r => ({
         repoId: r.repoId,
         message: freshState.commitMessage,
@@ -1503,21 +1644,28 @@ function App() {
         const stagedPaths = new Set(r.stagedFiles.map(f => f.path));
         const unstagedPaths = new Set(r.unstagedFiles.map(f => f.path));
         // Include partially-staged files so their unstaged changes are also committed.
-        const filesToStage = Array.from(selectedPaths).filter(p => !stagedPaths.has(p) || unstagedPaths.has(p));
+        // Paths that are only shown for Amend are not working-tree changes.
+        const filesToStage = Array.from(selectedPaths).filter(p =>
+          (!stagedPaths.has(p) || unstagedPaths.has(p)) && (stagedPaths.has(p) || unstagedPaths.has(p))
+        );
         const filesToUnstage = r.stagedFiles.map(f => f.path).filter(p => !selectedPaths.has(p));
-        return { repoId, filesToStage, filesToUnstage };
-      })
-      .filter(r => {
-        const repoStatus = currentRepos.find(rs => rs.repoId === r.repoId)!;
-        const stagedAfter = new Set(repoStatus.stagedFiles.map(f => f.path));
-        for (const p of r.filesToUnstage) stagedAfter.delete(p);
-        for (const p of r.filesToStage) stagedAfter.add(p);
-        return stagedAfter.size > 0;
+        const stagedAfter = new Set(stagedPaths);
+        for (const p of filesToUnstage) stagedAfter.delete(p);
+        for (const p of filesToStage) stagedAfter.add(p);
+        return { repoId, filesToStage, filesToUnstage, stagedAfter: stagedAfter.size };
       });
-    const targets = candidates.map(r => ({
+    const withChanges = candidates.filter(r => r.stagedAfter > 0);
+    const messageOnlyAmend = withChanges.length === 0
+      ? candidates.filter(r =>
+        (freshState.amendFlags[r.repoId] ?? false) && r.filesToStage.length === 0 && r.filesToUnstage.length === 0)
+      : [];
+    const commitCandidates = withChanges.length > 0
+      ? withChanges
+      : messageOnlyAmend.length === 1 ? messageOnlyAmend : [];
+    const targets = commitCandidates.map(r => ({
       repoId: r.repoId,
       message: freshState.commitMessage,
-      amend: resolveAmend(r.repoId, candidates.length),
+      amend: resolveAmend(r.repoId, commitCandidates.length),
       filesToStage: r.filesToStage,
       filesToUnstage: r.filesToUnstage,
     }));
@@ -1775,16 +1923,10 @@ function App() {
                   setFolderCtxMenu({ x: e.clientX, y: e.clientY, repoId: rid, folderPath, files });
                 }}
                 onOpenFile={f => send({ type: 'COMMIT_OPEN_FILE', repoId: f.repoId, filePath: f.path })}
-                onRollback={files => {
-                  if (files.length === 1) {
-                    send({ type: 'COMMIT_DISCARD_FILE', requestId: generateId(), repoId: files[0].repoId, path: files[0].path });
-                  } else {
-                    send({ type: 'COMMIT_DISCARD_FILES', requestId: generateId(), files: files.map(f => ({ repoId: f.repoId, path: f.path })) });
-                  }
-                }}
+                onRollback={discardWorkingFiles}
                 onResolveMerge={f => send({ type: 'COMMIT_OPEN_MERGE_EDITOR', repoId: f.repoId, filePath: f.path })}
-                onStageFiles={(rid, paths) => send({ type: 'COMMIT_STAGE_FILES', requestId: generateId(), repoId: rid, paths })}
-                onUnstageFiles={(rid, paths) => send({ type: 'COMMIT_UNSTAGE_FILES', requestId: generateId(), repoId: rid, paths })}
+                onStageFiles={stageWorking}
+                onUnstageFiles={unstageWorking}
                 onStageAll={rid => send({ type: 'COMMIT_STAGE_ALL', requestId: generateId(), repoId: rid })}
                 onUnstageAll={rid => send({ type: 'COMMIT_UNSTAGE_ALL', requestId: generateId(), repoId: rid })}
                 onRepoContextMenu={(e, rid, staged) => setRepoCtxMenu({ x: e.clientX, y: e.clientY, repoId: rid, stagedSection: staged })}
@@ -1807,13 +1949,13 @@ function App() {
                 repoMetas={store.repoMetas}
                 selectedFile={selectedFile ? { repoId: selectedFile.repoId, path: selectedFile.path } : null}
                 viewMode={store.viewAndSort.fileViewMode}
-                isFileSelected={store.isFileSelected}
+                isFileSelected={isFileSelected}
                 isCollapsed={store.isCollapsed}
                 toggleCollapsed={store.toggleCollapsed}
                 hasExpandedDirs={store.hasExpandedDirs}
                 setDirsCollapsed={store.setDirsCollapsed}
-                onToggleFile={store.toggleFileSelection}
-                onSetFiles={store.setFileSelections}
+                onToggleFile={onToggleFile}
+                onSetFiles={onSetFiles}
                 onSelectFile={f => { setSelectedFile(f); openDiff(f.repoId, f.path); }}
                 onContextMenu={(e, file) => {
                   if (e.metaKey || e.ctrlKey) {
@@ -1834,13 +1976,7 @@ function App() {
                 }}
                 onFolderContextMenu={(e, rid, folderPath, files) => { setActiveFolderPath(folderPath); setFolderCtxMenu({ x: e.clientX, y: e.clientY, repoId: rid, folderPath, files }); }}
                 onOpenFile={f => send({ type: 'COMMIT_OPEN_FILE', repoId: f.repoId, filePath: f.path })}
-                onRollback={files => {
-                  if (files.length === 1) {
-                    send({ type: 'COMMIT_DISCARD_FILE', requestId: generateId(), repoId: files[0].repoId, path: files[0].path });
-                  } else {
-                    send({ type: 'COMMIT_DISCARD_FILES', requestId: generateId(), files: files.map(f => ({ repoId: f.repoId, path: f.path })) });
-                  }
-                }}
+                onRollback={discardWorkingFiles}
                 onResolveMerge={f => send({ type: 'COMMIT_OPEN_MERGE_EDITOR', repoId: f.repoId, filePath: f.path })}
                 onHeaderContextMenu={(e, clId) => setClHeaderCtxMenu({ x: e.clientX, y: e.clientY, changelistId: clId })}
                 onRepoContextMenu={(e, rid, clId) => setRepoCtxMenu({ x: e.clientX, y: e.clientY, repoId: rid, changelistId: clId })}
@@ -1898,13 +2034,13 @@ function App() {
                       mainWorktreePath={meta?.mainWorktreePath}
                       selectedFile={selectedFile ? { repoId: selectedFile.repoId, path: selectedFile.path } : null}
                       viewMode={store.viewAndSort.fileViewMode}
-                      isFileSelected={store.isFileSelected}
+                      isFileSelected={isFileSelected}
                       isCollapsed={store.isCollapsed}
                       toggleCollapsed={store.toggleCollapsed}
                       hasExpandedDirs={store.hasExpandedDirs}
                       setDirsCollapsed={store.setDirsCollapsed}
-                      onToggleFile={store.toggleFileSelection}
-                      onSetFiles={store.setFileSelections}
+                      onToggleFile={onToggleFile}
+                      onSetFiles={onSetFiles}
                       onSelectFile={f => { setSelectedFile(f); openDiff(f.repoId, f.path); }}
                       onContextMenu={(e, file) => {
                         if (e.metaKey || e.ctrlKey) {
@@ -1925,13 +2061,7 @@ function App() {
                       }}
                       onFolderContextMenu={(e, rid, folderPath, files) => { setActiveFolderPath(folderPath); setFolderCtxMenu({ x: e.clientX, y: e.clientY, repoId: rid, folderPath, files }); }}
                       onOpenFile={f => send({ type: 'COMMIT_OPEN_FILE', repoId: f.repoId, filePath: f.path })}
-                      onRollback={files => {
-                        if (files.length === 1) {
-                          send({ type: 'COMMIT_DISCARD_FILE', requestId: generateId(), repoId: files[0].repoId, path: files[0].path });
-                        } else {
-                          send({ type: 'COMMIT_DISCARD_FILES', requestId: generateId(), files: files.map(f => ({ repoId: f.repoId, path: f.path })) });
-                        }
-                      }}
+                      onRollback={discardWorkingFiles}
                       onResolveMerge={f => send({ type: 'COMMIT_OPEN_MERGE_EDITOR', repoId: f.repoId, filePath: f.path })}
                       onBranchClick={rid => send({ type: 'COMMIT_SHOW_BRANCH_MENU', repoId: rid })}
                       onRepoContextMenu={(e, rid) => setRepoCtxMenu({ x: e.clientX, y: e.clientY, repoId: rid })}
@@ -1988,17 +2118,28 @@ function App() {
             loading={store.loading}
             changesViewMode={store.changesViewMode}
             defaultCommitAction={store.defaultCommitAction}
-            defaultSaveAction={store.defaultSaveAction}
             subjectMaxLength={panelConfig?.subjectMaxLength ?? 0}
+            onShowHistory={repoId => {
+              send({ type: 'COMMIT_PICK_RECENT_COMMIT_MESSAGE', repoId } satisfies CommitToHostMsg);
+            }}
             insertRequest={commitInsert}
             onInsertHandled={() => setCommitInsert(null)}
             vscodeSelectedRepos={store.changesViewMode === 'vscode' ? vscodeSelectedRepos : undefined}
-            getSelectedFilesForRepo={store.getSelectedFilesForRepo}
+            getSelectedFilesForRepo={repoId => {
+              const selected = store.getSelectedFilesForRepo(repoId);
+              if (!(store.amendFlags[repoId] ?? false)) return selected;
+              const repo = realRepos.find(r => r.repoId === repoId);
+              const hasReal = !!repo && (repo.stagedFiles.length > 0 || repo.unstagedFiles.length > 0);
+              if (hasReal && selected.length === 0) return selected;
+              const extra = (amendFiles[repoId] ?? []).filter(f => fileIsAmendOnly(repoId, f.path)).map(f => f.path);
+              if (extra.length === 0) return selected;
+              return [...new Set([...selected, ...extra])];
+            }}
             onDeselectRepo={repoId => {
               if (store.changesViewMode === 'vscode') {
                 toggleVscodeRepoSelection(repoId);
               } else {
-                const r = changesRepos.find(r => r.repoId === repoId);
+                const r = formRepos.find(r => r.repoId === repoId);
                 if (!r) return;
                 const allPaths = [...r.stagedFiles, ...r.unstagedFiles].map(f => f.path);
                 store.setFileSelections(repoId, allPaths, false);
@@ -2006,10 +2147,27 @@ function App() {
             }}
             onMessageChange={msg => store.setCommitMessage(msg)}
             onAmendToggle={repoId => {
-              const newValue = !(store.amendFlags[repoId] ?? false);
-              store.setAmend(repoId, newValue);
-              if (newValue) {
-                send({ type: 'COMMIT_GET_LAST_COMMIT_MESSAGE', requestId: generateId(), repoId } satisfies CommitToHostMsg);
+              const turningOn = !(store.amendFlags[repoId] ?? false);
+              store.setAmend(repoId, turningOn);
+              if (turningOn) {
+                const requestId = generateId();
+                amendDraftRef.current = { requestId, draft: store.commitMessage };
+                send({ type: 'COMMIT_GET_LAST_COMMIT_MESSAGE', requestId, repoId } satisfies CommitToHostMsg);
+                const filesRequestId = generateId();
+                amendFilesReqRef.current[repoId] = filesRequestId;
+                send({ type: 'COMMIT_GET_AMEND_FILES', requestId: filesRequestId, repoId } satisfies CommitToHostMsg);
+              } else {
+                delete amendFilesReqRef.current[repoId];
+                setAmendFiles(prev => {
+                  if (!(repoId in prev)) return prev;
+                  const next = { ...prev };
+                  delete next[repoId];
+                  return next;
+                });
+                if (amendDraftRef.current) {
+                  store.setCommitMessage(amendDraftRef.current.draft);
+                  amendDraftRef.current = null;
+                }
               }
             }}
             onCommit={() => doCommit(false)}
@@ -2022,29 +2180,9 @@ function App() {
             onPullRepos={ids => ids.forEach(id => doPull(id, false))}
             onPushRepos={ids => ids.forEach(doPush)}
             onForcePushRepos={ids => ids.forEach(doForcePush)}
-            activeProfile={store.activeProfile}
-            onOpenProfiles={() => send({ type: 'OPEN_PROFILES_MENU' } satisfies CommitToHostMsg)}
             onRebaseAction={(repoId, action) => {
               store.setLoading(true);
               send({ type: 'COMMIT_REBASE_ACTION', requestId: generateId(), repoId, action } satisfies CommitToHostMsg);
-            }}
-            onShelve={() => {
-              const name = store.commitMessage.trim();
-              if (!name) return;
-              for (const repoStatus of changesRepos) {
-                const selectedPaths = store.getSelectedFilesForRepo(repoStatus.repoId);
-                if (selectedPaths.length === 0) continue;
-                confirmShelve(repoStatus.repoId, name, selectedPaths);
-              }
-              store.setCommitMessage('');
-            }}
-            onStash={() => {
-              const message = store.commitMessage.trim() || 'WIP stash';
-              for (const repoStatus of changesRepos) {
-                const selectedPaths = store.getSelectedFilesForRepo(repoStatus.repoId);
-                if (selectedPaths.length === 0) continue;
-                doStash(repoStatus.repoId, message, selectedPaths);
-              }
             }}
           />
           </div>
@@ -2323,7 +2461,9 @@ function App() {
         const hasCustomCls = store.changelists.some(cl => cl.id !== CHANGELIST_DEFAULT_ID && cl.id !== CHANGELIST_UNVERSIONED_ID);
         const baseItems = file.status === 'conflicted' ? FILE_CONTEXT_ITEMS_CONFLICT() : FILE_CONTEXT_ITEMS();
         let items: ContextMenuEntry[] = baseItems;
-        if (isSubmodule) {
+        if (file.amendOnly) {
+          items = AMEND_FILE_CONTEXT_ITEMS();
+        } else if (isSubmodule) {
           items = ctxMenuStaged ? SUBMODULE_FILE_STAGED_ITEMS() : SUBMODULE_FILE_UNSTAGED_ITEMS();
         } else if (store.changesViewMode === 'vscode') {
           items = ctxMenuStaged ? VSCODE_FILE_STAGED_ITEMS() : VSCODE_FILE_UNSTAGED_ITEMS();
@@ -2388,9 +2528,12 @@ function App() {
       {folderCtxMenu && (() => {
         const files = folderCtxMenu.files;
         const allUntracked = files.length > 0 && files.every(f => f.status === 'untracked');
+        const allAmendOnly = files.length > 0 && files.every(f => f.amendOnly);
         const hasCustomCls = store.changelists.some(cl => cl.id !== CHANGELIST_DEFAULT_ID && cl.id !== CHANGELIST_UNVERSIONED_ID);
         let items: ContextMenuEntry[] = FOLDER_CONTEXT_ITEMS();
-        if (store.changesViewMode === 'vscode') {
+        if (allAmendOnly) {
+          items = AMEND_FOLDER_CONTEXT_ITEMS();
+        } else if (store.changesViewMode === 'vscode') {
           items = folderCtxMenuStaged ? VSCODE_FOLDER_STAGED_ITEMS() : VSCODE_FOLDER_UNSTAGED_ITEMS();
         } else if (store.changesViewMode === 'changelists') {
           if (allUntracked) {
@@ -2534,16 +2677,17 @@ function App() {
             items={items}
             onSelect={id => {
               const repoId = files[0].repoId;
-              const paths = files.map(f => f.path);
+              const working = files.filter(f => !f.amendOnly);
+              const paths = working.map(f => f.path);
               switch (id) {
                 case 'multi-rollback':
-                  send({ type: 'COMMIT_DISCARD_FILES', requestId: generateId(), files: files.map(f => ({ repoId: f.repoId, path: f.path })) });
+                  if (working.length > 0) send({ type: 'COMMIT_DISCARD_FILES', requestId: generateId(), files: working.map(f => ({ repoId: f.repoId, path: f.path })) });
                   break;
                 case 'multi-shelve':
-                  send({ type: 'SHELVE_PUSH', requestId: generateId(), repoId, name: 'Changes', paths });
+                  if (paths.length > 0) send({ type: 'SHELVE_PUSH', requestId: generateId(), repoId, name: 'Changes', paths });
                   break;
                 case 'multi-stash':
-                  send({ type: 'STASH_PUSH', requestId: generateId(), repoId, message: 'Changes', paths });
+                  if (paths.length > 0) send({ type: 'STASH_PUSH', requestId: generateId(), repoId, message: 'Changes', paths });
                   break;
                 case 'multi-gitignore':
                   files.forEach(f => send({ type: 'COMMIT_ADD_TO_GITIGNORE', repoId: f.repoId, entryPath: f.path }));

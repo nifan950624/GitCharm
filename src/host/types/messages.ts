@@ -168,6 +168,7 @@ export type HostToCommitMsg =
   | { type: 'COMMIT_BRANCHES_UPDATE'; repoId: string; branches: BranchInfo[] }
   | { type: 'COMMIT_REMOTES_RESULT'; requestId: string; remotes: string[]; error?: string }
   | { type: 'COMMIT_LAST_COMMIT_MESSAGE_RESULT'; requestId: string; message: string; error?: string }
+  | { type: 'COMMIT_AMEND_FILES_RESULT'; requestId: string; repoId: string; files: Array<{ path: string; absolutePath: string; status: string; oldPath?: string }> }
   | { type: 'SHELVE_LIST_RESULT'; requestId: string; repoId: string; shelves: ShelveEntry[]; error?: string }
   | { type: 'SHELVE_DIFF_RESULT'; requestId: string; repoId: string; shelveId: string; filePath: string; diff: string; error?: string }
   | { type: 'SHELVE_OP_RESULT'; requestId: string; repoId: string; op: 'push' | 'apply' | 'drop'; ok: boolean; error?: string; hasConflicts?: boolean; conflictFiles?: string[] }
@@ -237,14 +238,15 @@ export type CommitToHostMsg =
   | { type: 'COMMIT_FETCH_REPO'; requestId: string; repoId: string }
   | { type: 'COMMIT_GET_REMOTES'; requestId: string; repoId: string }
   | { type: 'COMMIT_GET_LAST_COMMIT_MESSAGE'; requestId: string; repoId: string }
-  | { type: 'OPEN_PROFILES_MENU' }
+  | { type: 'COMMIT_GET_AMEND_FILES'; requestId: string; repoId: string }
+  | { type: 'COMMIT_PICK_RECENT_COMMIT_MESSAGE'; repoId: string }
   | { type: 'COMMIT_PUSH_REPO'; requestId: string; repoId: string; remote: string; force?: boolean }
   | { type: 'COMMIT_SYNC_AND_PUSH_REPO'; requestId: string; repoId: string; rebase: boolean }
   | { type: 'COMMIT_SYNC_REPOS'; requestId: string; repoIds: string[] }
   | { type: 'COMMIT_DISCARD_FILE'; requestId: string; repoId: string; path: string }
   | { type: 'COMMIT_DISCARD_FILES'; requestId: string; files: Array<{ repoId: string; path: string }> }
   | { type: 'COMMIT_DISCARD_ALL'; requestId: string; repoId: string }
-  | { type: 'COMMIT_OPEN_DIFF'; repoId: string; filePath: string; staged: boolean }
+  | { type: 'COMMIT_OPEN_DIFF'; repoId: string; filePath: string; staged: boolean; commit?: { status: string; oldPath?: string } }
   | { type: 'COMMIT_SHOW_DIFF_TAB'; repoId: string; filePath: string }
   | { type: 'COMMIT_OPEN_FILE'; repoId: string; filePath: string }
   | { type: 'COMMIT_DELETE_FILE'; requestId: string; repoId: string; filePath: string }

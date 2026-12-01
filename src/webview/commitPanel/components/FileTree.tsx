@@ -266,7 +266,9 @@ function FileRow({ file, depth = 0, ...shared }: { file: FileStatus; depth?: num
             <InlineIconBtn icon="git-merge" title={l10n.t('Resolve Conflicts')} visible={hovered} onClick={(e) => { e.stopPropagation(); onResolveMerge(file); }} />
           )}
           <InlineIconBtn icon="go-to-file" title={l10n.t('Open file')} visible={hovered} onClick={(e) => { e.stopPropagation(); onOpenFile(file); }} />
-          <InlineIconBtn icon="discard" title={l10n.t('Rollback')} visible={hovered} onClick={(e) => { e.stopPropagation(); onRollback([file]); }} />
+          {!file.amendOnly && (
+            <InlineIconBtn icon="discard" title={l10n.t('Rollback')} visible={hovered} onClick={(e) => { e.stopPropagation(); onRollback([file]); }} />
+          )}
         </>}
         <span style={styles.statusLetter(color)}>{letter}</span>
       </div>

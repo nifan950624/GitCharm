@@ -1321,8 +1321,32 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
         break;
       }
 
-      case 'OPEN_PROFILES_MENU': {
-        vscode.commands.executeCommand('gitcharm.manageProfiles');
+      case 'COMMIT_PICK_RECENT_COMMIT_MESSAGE': {
+        const repo = this.manager.getRepo(msg.repoId);
+        if (!repo) { logWarn('recent-commit-msg', 'Repo not found'); return; }
+        try {
+          const messages = await repo.getRecentCommitMessages();
+          if (messages.length === 0) {
+            void vscode.window.showInformationMessage(vscode.l10n.t('No previous commit messages'));
+            return;
+          }
+          const picked = await vscode.window.showQuickPick(
+            messages.map(message => {
+              const lines = message.split('\n').map(line => line.trim()).filter(Boolean);
+              const subject = lines[0] ?? message;
+              const rest = lines.slice(1).join(' ');
+              return { label: subject, description: rest || undefined, message };
+            }),
+            {
+              title: vscode.l10n.t('Recent commit messages'),
+              placeHolder: vscode.l10n.t('Recent commit messages'),
+              matchOnDescription: true,
+            },
+          );
+          if (picked) this.post({ type: 'COMMIT_SET_MESSAGE', message: picked.message });
+        } catch (e: unknown) {
+          showGitError('recent-commit-msg', e);
+        }
         break;
       }
 
@@ -1426,6 +1450,32 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
         } catch (e: unknown) {
           logError('last-commit-msg', formatGitError(e), getRawErrorDetail(e));
           this.post({ type: 'COMMIT_LAST_COMMIT_MESSAGE_RESULT', requestId: msg.requestId, message: '', error: formatGitError(e) });
+        }
+        break;
+      }
+
+      case 'COMMIT_GET_AMEND_FILES': {
+        const repo = this.manager.getRepo(msg.repoId);
+        if (!repo) {
+          this.post({ type: 'COMMIT_AMEND_FILES_RESULT', requestId: msg.requestId, repoId: msg.repoId, files: [] });
+          return;
+        }
+        try {
+          const raw = await repo.getCommitFiles('HEAD');
+          this.post({
+            type: 'COMMIT_AMEND_FILES_RESULT',
+            requestId: msg.requestId,
+            repoId: msg.repoId,
+            files: raw.map(f => ({
+              path: f.path,
+              absolutePath: path.join(repo.rootPath, f.path),
+              status: f.status,
+              ...(f.oldPath ? { oldPath: f.oldPath } : {}),
+            })),
+          });
+        } catch (e: unknown) {
+          logError('amend-files', formatGitError(e), getRawErrorDetail(e));
+          this.post({ type: 'COMMIT_AMEND_FILES_RESULT', requestId: msg.requestId, repoId: msg.repoId, files: [] });
         }
         break;
       }
@@ -1631,6 +1681,21 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
       case 'COMMIT_OPEN_DIFF': {
         const repo = this.manager.getRepo(msg.repoId);
         if (!repo) return;
+        if (msg.commit) {
+          try {
+            const { openSmartDiff } = await import('./GitLogPanelProvider');
+            const hash = (await repo.getHeadHash()) ?? 'HEAD';
+            await openSmartDiff(repo, {
+              hash,
+              filePath: msg.filePath,
+              fileStatus: msg.commit.status,
+              oldPath: msg.commit.oldPath,
+            });
+          } catch (e: unknown) {
+            showGitError('openDiff', e);
+          }
+          break;
+        }
         const absUri = vscode.Uri.file(path.join(repo.rootPath, msg.filePath));
         // git.openChange opens the native VS Code diff (index↔worktree or HEAD↔index)
         // depending on which group the file is in. Passing the file URI is enough.
