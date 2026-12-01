@@ -1,22 +1,67 @@
 name: Release VSIX
 
+# A push to main releases package.json's version when that tag does not exist yet.
+# Pushing v* still releases that tag. workflow_dispatch releases the current version, or the tag you pass in.
 on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       tag:
         description: 'Optional tag to create/release. Defaults to v<package.json version>'
         required: false
         type: string
-  push:
-    tags:
-      - 'v*'
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-vsix
+  cancel-in-progress: false
+
 jobs:
+  prepare:
+    name: Decide whether to release
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check version tag
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          TAG="v${VERSION}"
+
+          # A tag push or a manual run always continues. A main push only cuts a release
+          # for a version that has never been tagged. Odd minors stay on the pre-release workflow.
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            MINOR="$(echo "${VERSION}" | cut -d. -f2)"
+            if (( MINOR % 2 == 1 )); then
+              echo "Version ${VERSION} is a pre-release minor. Stable releases use an even minor."
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+              echo "Tag ${TAG} already exists. Bump package.json to publish another release."
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+
+          echo "release=true" >> "$GITHUB_OUTPUT"
+
   release:
     name: Build VSIX and publish GitHub Release
+    needs: prepare
+    if: needs.prepare.outputs.release == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -48,8 +93,10 @@ jobs:
             else
               TAG="v${VERSION}"
             fi
-          else
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
             TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="v${VERSION}"
           fi
 
           TAG_EXISTS="false"
@@ -129,7 +176,7 @@ jobs:
           npm run package -- --out "dist/gitcharm-${{ steps.package.outputs.version }}.vsix"
 
       - name: Create and push tag
-        if: github.event_name == 'workflow_dispatch' && steps.release_tag.outputs.tag_exists == 'false' && steps.gh_release.outputs.exists == 'false'
+        if: steps.release_tag.outputs.tag_exists == 'false' && steps.gh_release.outputs.exists == 'false' && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
         env:
           RELEASE_TAG: ${{ steps.release_tag.outputs.tag }}
         shell: bash
@@ -178,7 +225,9 @@ jobs:
             | grep -v '^chore: bump version' || true)"
 
           if [ -z "${COMMITS}" ]; then
-            echo "notes=No changes." >> "$GITHUB_OUTPUT"
+            NOTES_FILE="/tmp/release-notes.md"
+            echo "No changes." > "${NOTES_FILE}"
+            echo "notes_file=${NOTES_FILE}" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -243,12 +292,35 @@ jobs:
           mkdir -p dist
           gh release download "${RELEASE_TAG}" --pattern '*.vsix' --dir dist --clobber
 
+      - name: Check marketplace tokens
+        id: market
+        shell: bash
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          set -euo pipefail
+          if [ -n "${OVSX_PAT}" ]; then
+            echo "ovsx=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ovsx=false" >> "$GITHUB_OUTPUT"
+            echo "Open VSX token is not set. The GitHub Release still publishes."
+          fi
+          if [ -n "${VSCE_PAT}" ]; then
+            echo "vsce=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "vsce=false" >> "$GITHUB_OUTPUT"
+            echo "Marketplace token is not set. The GitHub Release still publishes."
+          fi
+
       - name: Publish to Open VSX Registry
-        run: npx ovsx publish dist/*.vsix
+        if: steps.market.outputs.ovsx == 'true'
+        run: npx ovsx publish dist/*.vsix --skip-duplicate
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
 
       - name: Publish to VS Code Marketplace
-        run: npx vsce publish --packagePath dist/*.vsix
+        if: steps.market.outputs.vsce == 'true'
+        run: npx vsce publish --packagePath dist/*.vsix --skip-duplicate
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
