@@ -4,6 +4,8 @@ All notable changes to GitCharm are documented in this file.
 
 ## Unreleased
 
+## v0.10.1
+
 ### ✨ New Features
 - The Log Panel can hide the commit graph (the colored lines and dots). Turn it off from **GitCharm: Settings**, on the **Log Panel** page (`gitcharm.gitLog.showGraph`)
 - The commit message box can be dragged taller or shorter from the grip above it. Double-click the grip to fit the text again. The height is remembered
