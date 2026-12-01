@@ -34,6 +34,8 @@ interface Props {
   currentBranchByRepo: Record<string, string>;
   headHashByRepo: Record<string, string>;
   onSelect: (commit: LaidOutCommit) => void;
+  /** Single-file history: a plain click opens that file's diff at the commit, instead of only selecting the row. */
+  onOpenHistoryFile?: (commit: LaidOutCommit) => void;
   onMultiSelectionChange?: (commits: LaidOutCommit[]) => void;
   onLoadMore: () => void;
   hasMore: boolean;
@@ -193,8 +195,10 @@ const DRAG_SCROLL_STEP = 8;
 /** Identifies a row across repos — the same hash can show up in several. */
 const commitKey = (c: { hash: string; repoId: string }) => `${c.hash}:${c.repoId}`;
 
-export function CommitList({ layout, selectedHash, repoColors: _repoColors, repos, branches, activeRepoId, currentBranchByRepo, headHashByRepo, onSelect, onMultiSelectionChange, onLoadMore, hasMore, storeHasMore, loading, backgroundLoading, scrollTarget, onScrollTargetHandled, activeProfile, emptyState, compareSideLabels, hideDate, columns = ALL_COLUMNS, commitLimitReached }: Props) {
+export function CommitList({ layout, selectedHash, repoColors: _repoColors, repos, branches, activeRepoId, currentBranchByRepo, headHashByRepo, onSelect, onOpenHistoryFile, onMultiSelectionChange, onLoadMore, hasMore, storeHasMore, loading, backgroundLoading, scrollTarget, onScrollTargetHandled, activeProfile, emptyState, compareSideLabels, hideDate, columns = ALL_COLUMNS, commitLimitReached }: Props) {
   const { commits, segments, refColors } = layout;
+  // Show History on one file. A plain click on the subject opens that file's diff.
+  const fileHistory = useLogStore(s => !!s.commitFilters.path && s.commitFilters.pathFollow);
 
   // graphWidth is stable: it only grows, never shrinks, so adding new commits
   // doesn't cause the existing rows to shift right. Hidden, the list is a flat column of messages.
@@ -778,9 +782,15 @@ export function CommitList({ layout, selectedHash, repoColors: _repoColors, repo
                   // shut right before onDoubleClick opens the full detail view. Wait a tick so
                   // onDoubleClick can cancel it first.
                   if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
+                  // The subject is the change to this file. Open its diff; a click on the
+                  // date, hash, or graph still only selects. A double-click clears this
+                  // timer and opens the full commit instead.
+                  const openDiff = fileHistory && !!onOpenHistoryFile
+                    && !!(e.target as HTMLElement).closest?.('[data-commit-message]');
                   clickTimerRef.current = setTimeout(() => {
                     clickTimerRef.current = null;
-                    onSelect(commit);
+                    if (openDiff) onOpenHistoryFile!(commit);
+                    else onSelect(commit);
                   }, 200);
                 }
               }}
@@ -898,7 +908,7 @@ export function CommitList({ layout, selectedHash, repoColors: _repoColors, repo
                   </div>
                 );
               })()}
-              <div style={styles.info}>
+              <div data-commit-message="" title={fileHistory ? l10n.t('Show Diff') : undefined} style={{ ...styles.info, ...(fileHistory ? { alignSelf: 'stretch' } : {}) }}>
                 {columns.refs && commit.isStash && (
                   <RefBadge style={{ ...styles.refBadge(commit.dotColor, false, false, isSelected), marginRight: '4px' }}>
                     <Codicon name="git-stash" style={{ fontSize: '10px', flexShrink: 0, lineHeight: 1 }} />

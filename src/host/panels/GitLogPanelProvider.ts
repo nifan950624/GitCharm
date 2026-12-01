@@ -165,6 +165,8 @@ export class GitLogPanelProvider implements vscode.WebviewViewProvider, vscode.D
   private pendingFilterRepoId: string | null = null;
   private pendingFilterBranch: string | null = null;
   private pendingHistory: { repoId: string; path: string; follow: boolean } | null = null;
+  /** Latest single-file history diff. A slower click must not replace a newer one. */
+  private historyDiffSeq = 0;
   private pendingScrollHash: string | null = null;
   private pendingScrollRepoId: string | null = null;
   private cachedActiveProfile?: { name: string; gitName: string; gitEmail: string; builtIn?: 'local' | 'global' };
@@ -1020,6 +1022,35 @@ export class GitLogPanelProvider implements vscode.WebviewViewProvider, vscode.D
         try {
           await openSmartDiff(repo, msg);
         } catch (e: unknown) {
+          showGitError('openDiff', e);
+        }
+        break;
+      }
+
+      case 'LOG_OPEN_HISTORY_FILE_DIFF': {
+        const repo = this.manager.getRepo(msg.repoId);
+        if (!repo) return;
+        const seq = ++this.historyDiffSeq;
+        try {
+          const files = await repo.getCommitFiles(msg.hash, msg.parents, { path: msg.path, follow: true });
+          if (seq !== this.historyDiffSeq) return;
+          const spec = msg.path.replace(/\\/g, '/').replace(/\/+$/, '');
+          const file = files.find(f => f.path.replace(/\\/g, '/') === spec)
+            ?? files.find(f => f.oldPath?.replace(/\\/g, '/') === spec)
+            ?? files[0];
+          if (!file) {
+            logWarn('openHistoryDiff', `No file matched ${msg.path} in ${msg.hash.slice(0, 8)}`);
+            return;
+          }
+          await openSmartDiff(repo, {
+            hash: msg.hash,
+            filePath: file.path,
+            fileStatus: file.status,
+            oldPath: file.oldPath,
+            parents: msg.parents,
+          });
+        } catch (e: unknown) {
+          if (seq !== this.historyDiffSeq) return;
           showGitError('openDiff', e);
         }
         break;

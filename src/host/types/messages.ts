@@ -424,6 +424,8 @@ export type LogToHostMsg =
   | { type: 'LOG_REQUEST_RANGE_FILES'; requestId: string; groups: CommitSelectionGroup[]; mode: CommitSelectionMode }
   | { type: 'LOG_REQUEST_FILE_DIFF'; requestId: string; repoId: string; hash: string; filePath: string }
   | { type: 'LOG_OPEN_FILE_DIFF'; repoId: string; hash: string; filePath: string; fileStatus?: string; oldPath?: string; parents?: string[]; combined?: boolean }
+  /** Single-file history: open this file's diff at `hash`. `path` is the current name; the host follows renames. */
+  | { type: 'LOG_OPEN_HISTORY_FILE_DIFF'; repoId: string; hash: string; path: string; parents?: string[] }
   /** With `baseRef`/`headRef` (combined mode) the diff spans exactly those; otherwise the oldest and newest of `hashes`. */
   | { type: 'LOG_OPEN_RANGE_FILE_DIFF'; repoId: string; hashes: string[]; filePath: string; fileStatus?: string; oldPath?: string; baseRef?: string; headRef?: string }
   | { type: 'LOG_OPEN_FILE'; repoId: string; filePath: string }

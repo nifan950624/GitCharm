@@ -667,6 +667,37 @@ function App() {
     </div>
   ) : null;
 
+  // Single-file history: the commit subject opens that file's diff. The row stays selected.
+  const openHistoryFile = useCallback((commit: CommitNode) => {
+    const live = useLogStore.getState();
+    const { path, pathFollow } = live.commitFilters;
+    if (!path || !pathFollow) return;
+    const selected = live.selectedCommit;
+    if (!selected || selected.hash !== commit.hash || selected.repoId !== commit.repoId) {
+      live.selectCommit(commit);
+    }
+    setDetailCollapsed(false);
+    if (commit.isWorkingTree) {
+      const file = (live.workingTree[commit.repoId] ?? []).find(f => fileMatchesPath(path, true, f));
+      if (!file) return;
+      getVsCodeApi().postMessage({
+        type: 'LOG_OPEN_WORKING_TREE_FILE_DIFF',
+        repoId: commit.repoId,
+        filePath: file.path,
+        fileStatus: file.status,
+        ...(file.oldPath ? { oldPath: file.oldPath } : {}),
+      } satisfies LogToHostMsg);
+      return;
+    }
+    getVsCodeApi().postMessage({
+      type: 'LOG_OPEN_HISTORY_FILE_DIFF',
+      repoId: commit.repoId,
+      hash: commit.hash,
+      ...(commit.parents.length > 0 ? { parents: commit.parents } : {}),
+      path,
+    } satisfies LogToHostMsg);
+  }, []);
+
   return (
     <div style={{ ...appStyle, position: 'relative' }} onContextMenu={e => e.preventDefault()}>
       {noRepoOverlay}
@@ -785,6 +816,7 @@ function App() {
               store.selectCommit(commit);
               setDetailCollapsed(false);
             }}
+            onOpenHistoryFile={openHistoryFile}
             onMultiSelectionChange={handleMultiSelectionChange}
             onLoadMore={handleLoadMore}
             hasMore={store.hasMore}
