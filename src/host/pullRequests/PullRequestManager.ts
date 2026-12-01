@@ -831,7 +831,7 @@ export class PullRequestManager {
     const target = await this.resolveProviderAndTarget(repoId);
     if ('error' in target) return target;
     try {
-      return await target.provider.getFileDiff(target.owner, target.repo, number, file, { baseSha: parentSha ?? commitSha, headSha: commitSha });
+      return await target.provider.getFileDiff(target.owner, target.repo, number, file, { baseSha: parentSha ?? commitSha, headSha: commitSha, scope: 'commit' });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       logError('pullrequest-commit-file-diff', `Failed to load diff for ${file.path} in commit ${commitSha}`, message);

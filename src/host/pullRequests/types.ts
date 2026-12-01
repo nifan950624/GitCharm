@@ -207,6 +207,8 @@ export interface FileDiffContent {
 export interface FileDiffRefs {
   baseSha: string;
   headSha: string;
+  /** `commit` is one commit against its parent. Unset is the whole pull request. */
+  scope?: 'pullRequest' | 'commit';
 }
 
 export interface PullRequestCommit {

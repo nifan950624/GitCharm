@@ -153,6 +153,130 @@ export function isNotFound(err: unknown): boolean {
 export function decodeFileContent(data: { encoding?: string; content?: string } | undefined): string {
   const content = data?.content;
   if (!content) return '';
-  if (data?.encoding === 'base64') return Buffer.from(content.replace(/\s/g, ''), 'base64').toString('utf8');
+  if (data?.encoding?.toLowerCase() === 'base64') return Buffer.from(content.replace(/\s/g, ''), 'base64').toString('utf8');
   return content;
+}
+
+interface UnifiedHunk {
+  oldStart: number;
+  newStart: number;
+  lines: string[];
+}
+
+function parseUnifiedHunks(patch: string): UnifiedHunk[] {
+  const hunks: UnifiedHunk[] = [];
+  let current: UnifiedHunk | undefined;
+  for (const raw of patch.split('\n')) {
+    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+    const header = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    if (header) {
+      if (current) hunks.push(current);
+      current = { oldStart: parseInt(header[1], 10), newStart: parseInt(header[2], 10), lines: [] };
+      continue;
+    }
+    if (current && (line.startsWith(' ') || line.startsWith('+') || line.startsWith('-'))) current.lines.push(line);
+  }
+  if (current) hunks.push(current);
+  return hunks;
+}
+
+function sideLines(hunk: UnifiedHunk, side: 'old' | 'new'): string[] {
+  return hunk.lines
+    .filter(line => (side === 'old' ? line.startsWith(' ') || line.startsWith('-') : line.startsWith(' ') || line.startsWith('+')))
+    .map(line => line.slice(1));
+}
+
+function splitKeep(content: string): string[] {
+  if (content === '') return [];
+  const stripped = content.endsWith('\n') ? content.slice(0, -1) : content;
+  return stripped.split('\n');
+}
+
+/** A new-file hunk (`@@ -0,0`) has no old lines, so only an empty blob can be that side. */
+function hunksMatch(content: string, hunks: UnifiedHunk[], side: 'old' | 'new'): boolean {
+  const lines = splitKeep(content);
+  for (const hunk of hunks) {
+    const expected = sideLines(hunk, side);
+    const startNo = side === 'old' ? hunk.oldStart : hunk.newStart;
+    if (expected.length === 0) {
+      if (startNo <= 0 && content !== '') return false;
+      continue;
+    }
+    const start = Math.max(startNo, 1) - 1;
+    for (let i = 0; i < expected.length; i++) {
+      if (lines[start + i] !== expected[i]) return false;
+    }
+  }
+  return hunks.length > 0;
+}
+
+function applyUnifiedHunks(base: string, hunks: UnifiedHunk[], direction: 'forward' | 'reverse', trailingNewline: boolean): string {
+  const lines = splitKeep(base);
+  const output: string[] = [];
+  let index = 0;
+  for (const hunk of hunks) {
+    const startNo = direction === 'forward' ? hunk.oldStart : hunk.newStart;
+    const at = startNo <= 0 ? 0 : startNo - 1;
+    while (index < at && index < lines.length) {
+      output.push(lines[index]);
+      index++;
+    }
+    for (const line of hunk.lines) {
+      const added = line.startsWith('+');
+      const removed = line.startsWith('-');
+      const emit = direction === 'forward' ? !removed : !added;
+      const consume = direction === 'forward' ? !added : !removed;
+      if (emit) output.push(line.slice(1));
+      if (consume) index++;
+    }
+  }
+  while (index < lines.length) {
+    output.push(lines[index]);
+    index++;
+  }
+  if (output.length === 0) return '';
+  const text = output.join('\n');
+  return trailingNewline ? `${text}\n` : text;
+}
+
+function hunkSides(hunks: UnifiedHunk[]): { beforeContent: string; afterContent: string } {
+  const before: string[] = [];
+  const after: string[] = [];
+  for (const hunk of hunks) {
+    if (before.length > 0) before.push('');
+    if (after.length > 0) after.push('');
+    before.push(...sideLines(hunk, 'old'));
+    after.push(...sideLines(hunk, 'new'));
+  }
+  return { beforeContent: before.join('\n'), afterContent: after.join('\n') };
+}
+
+/**
+ * Turn a unified diff into before/after text.
+ * When `base` is the old blob, the result is the whole file with the patch applied.
+ * When `base` is already the new blob (both refs resolved to the same commit), the patch is reversed.
+ * When `base` matches neither side, only the hunks are returned, so an empty blob read still shows the change.
+ */
+export function materializeUnifiedDiff(patch: string, base: string): { beforeContent: string; afterContent: string } | undefined {
+  if (!patch.trim()) return undefined;
+  const hunks = parseUnifiedHunks(patch);
+  if (hunks.length === 0) return undefined;
+  const trailingNewline = base === '' ? !/\\ No newline at end of file/.test(patch) : base.endsWith('\n');
+  const oldHit = hunksMatch(base, hunks, 'old');
+  const newHit = hunksMatch(base, hunks, 'new');
+  if (newHit && !oldHit) {
+    const beforeContent = applyUnifiedHunks(base, hunks, 'reverse', trailingNewline);
+    if (beforeContent !== base) return { beforeContent, afterContent: base };
+  } else if (oldHit && !newHit) {
+    const afterContent = applyUnifiedHunks(base, hunks, 'forward', trailingNewline);
+    if (afterContent !== base) return { beforeContent: base, afterContent };
+  } else if (oldHit && newHit) {
+    const beforeContent = applyUnifiedHunks(base, hunks, 'reverse', trailingNewline);
+    if (beforeContent !== base && hunksMatch(beforeContent, hunks, 'old')) return { beforeContent, afterContent: base };
+    const afterContent = applyUnifiedHunks(base, hunks, 'forward', trailingNewline);
+    if (afterContent !== base && hunksMatch(afterContent, hunks, 'new')) return { beforeContent: base, afterContent };
+  }
+  const sides = hunkSides(hunks);
+  if (sides.beforeContent === sides.afterContent) return undefined;
+  return sides;
 }

@@ -8,7 +8,7 @@ import type {
 import { HttpJsonError } from '../httpJson';
 import { formatApiError } from '../formatApiError';
 import {
-  GONGFENG_PAGE_SIZE, GongfengClient, GongfengUser, asArray, avatarForUser, decodeFileContent, isNotFound, parseXTotal, projectId, projectWebBase,
+  GONGFENG_PAGE_SIZE, GongfengClient, GongfengUser, asArray, avatarForUser, decodeFileContent, isNotFound, materializeUnifiedDiff, parseXTotal, projectId, projectWebBase,
 } from './gongfengApi';
 
 const CAPABILITIES: PullRequestCapabilities = {
@@ -60,6 +60,8 @@ interface RawFile {
   deleted_file?: boolean;
   additions?: number;
   deletions?: number;
+  /** Unified diff from the changes API. Absent when the file is collapsed or too large. */
+  diff?: string;
 }
 
 interface RawNote {
@@ -148,6 +150,10 @@ export class GongfengProvider implements PullRequestProvider {
   private readonly client: GongfengClient;
   /** iid → global id, so changes/comments/commits don't re-fetch the merge request. */
   private readonly globalIds = new Map<string, number>();
+  /** `${kind}:${owner}/${repo}#${id}` once that list's patches have been stored. */
+  private readonly patchLists = new Set<string>();
+  /** List key plus path. Empty string means the file was listed with no patch. */
+  private readonly patches = new Map<string, string>();
 
   constructor(host: string, getToken: () => Promise<string | undefined>) {
     this.client = new GongfengClient(host, getToken);
@@ -411,29 +417,110 @@ export class GongfengProvider implements PullRequestProvider {
   }
 
   async listChangedFiles(owner: string, repo: string, number: number): Promise<ChangedFile[]> {
+    const files = await this.loadChangeFiles(owner, repo, number);
+    return files.map(mapFile);
+  }
+
+  private async loadChangeFiles(owner: string, repo: string, number: number): Promise<RawFile[]> {
     const data = await this.subresource<{ files?: RawFile[]; changes?: RawFile[] }>(owner, repo, number, '/changes');
-    return (data.files ?? data.changes ?? []).map(mapFile);
+    const files = data.files ?? data.changes ?? [];
+    this.rememberPatches(this.patchListKey('mr', owner, repo, number), files);
+    return files;
+  }
+
+  /**
+   * `URLSearchParams` encodes `/` as `%2F`. The file-blame docs require `%2f`, and some hosts 404 either encoded form.
+   * Try the documented encoding, then the same path with slashes left literal.
+   */
+  private fileQueries(filePath: string, ref: string): string[] {
+    const encoded = new URLSearchParams({ file_path: filePath, ref }).toString();
+    const documented = encoded.replace(/%2F/g, '%2f');
+    const slashes = `file_path=${filePath.split('/').map(part => encodeURIComponent(part)).join('/')}&ref=${encodeURIComponent(ref)}`;
+    const queries = [encoded];
+    if (documented !== encoded) queries.push(documented);
+    if (!queries.includes(slashes)) queries.push(slashes);
+    return queries;
   }
 
   private async readFile(owner: string, repo: string, filePath: string, ref: string): Promise<string> {
-    const params = new URLSearchParams({ file_path: filePath, ref });
-    try {
-      const { data } = await this.client.get<{ encoding?: string; content?: string }>(
-        `/projects/${projectId(owner, repo)}/repository/files?${params}`,
-      );
-      return decodeFileContent(data);
-    } catch (err) {
-      if (isNotFound(err)) return '';
-      throw err;
+    const root = `/projects/${projectId(owner, repo)}/repository/files`;
+    let empty = '';
+    for (const query of this.fileQueries(filePath, ref)) {
+      try {
+        const { data } = await this.client.get<{ encoding?: string; content?: string }>(`${root}?${query}`);
+        const text = decodeFileContent(data);
+        // A 200 with null content is how an over-large file and a rejected path both look. Keep looking.
+        if (text) return text;
+        empty = text;
+      } catch (err) {
+        if (!(err instanceof HttpJsonError)) throw err;
+      }
     }
+    return empty;
   }
 
-  async getFileDiff(owner: string, repo: string, _number: number, file: ChangedFile, refs: FileDiffRefs): Promise<FileDiffContent> {
+  async getFileDiff(owner: string, repo: string, number: number, file: ChangedFile, refs: FileDiffRefs): Promise<FileDiffContent> {
     const [beforeContent, afterContent] = await Promise.all([
       file.status === 'added' ? Promise.resolve('') : this.readFile(owner, repo, file.oldPath ?? file.path, refs.baseSha),
       file.status === 'deleted' ? Promise.resolve('') : this.readFile(owner, repo, file.path, refs.headSha),
     ]);
+    if (beforeContent !== afterContent) return { path: file.path, oldPath: file.oldPath, beforeContent, afterContent };
+    // Blob reads 404 into '' and a wrong ref returns the same text twice. The diff editor then shows no change.
+    // The changes list already carried this file's unified diff; rebuild the two sides from it.
+    const patch = await this.patchFor(owner, repo, number, file, refs);
+    const rebuilt = patch ? materializeUnifiedDiff(patch, beforeContent) : undefined;
+    if (rebuilt) return { path: file.path, oldPath: file.oldPath, beforeContent: rebuilt.beforeContent, afterContent: rebuilt.afterContent };
     return { path: file.path, oldPath: file.oldPath, beforeContent, afterContent };
+  }
+
+  private patchListKey(kind: 'mr' | 'commit', owner: string, repo: string, id: string | number): string {
+    return `${kind}:${owner}/${repo}#${id}`;
+  }
+
+  private rememberPatches(listKey: string, files: RawFile[]): void {
+    for (const key of this.patches.keys()) {
+      if (key.startsWith(`${listKey}\0`)) this.patches.delete(key);
+    }
+    for (const file of files) {
+      const diff = file.diff ?? '';
+      const path = file.new_path || file.old_path;
+      if (path) this.patches.set(`${listKey}\0${path}`, diff);
+      if (file.old_path && file.old_path !== path) this.patches.set(`${listKey}\0${file.old_path}`, diff);
+    }
+    this.patchLists.add(listKey);
+  }
+
+  private storedPatch(listKey: string, file: ChangedFile): string | undefined {
+    if (!this.patchLists.has(listKey)) return undefined;
+    const direct = this.patches.get(`${listKey}\0${file.path}`);
+    if (direct !== undefined) return direct;
+    if (file.oldPath) {
+      const old = this.patches.get(`${listKey}\0${file.oldPath}`);
+      if (old !== undefined) return old;
+    }
+    return '';
+  }
+
+  private async patchFor(owner: string, repo: string, number: number, file: ChangedFile, refs: FileDiffRefs): Promise<string | undefined> {
+    const commit = refs.scope === 'commit';
+    const listKey = commit
+      ? this.patchListKey('commit', owner, repo, refs.headSha)
+      : this.patchListKey('mr', owner, repo, number);
+    let patch = this.storedPatch(listKey, file);
+    if (patch === undefined) {
+      try {
+        if (commit) {
+          const { data } = await this.client.get<RawFile[]>(`/projects/${projectId(owner, repo)}/repository/commits/${refs.headSha}/diff`);
+          this.rememberPatches(listKey, asArray<RawFile>(data));
+        } else {
+          await this.loadChangeFiles(owner, repo, number);
+        }
+      } catch {
+        return undefined;
+      }
+      patch = this.storedPatch(listKey, file) ?? '';
+    }
+    return patch || undefined;
   }
 
   async listCommits(owner: string, repo: string, number: number): Promise<PullRequestCommit[]> {
@@ -462,7 +549,9 @@ export class GongfengProvider implements PullRequestProvider {
 
   async listCommitFiles(owner: string, repo: string, sha: string): Promise<ChangedFile[]> {
     const { data } = await this.client.get<RawFile[]>(`/projects/${projectId(owner, repo)}/repository/commits/${sha}/diff`);
-    return asArray<RawFile>(data).map(mapFile);
+    const files = asArray<RawFile>(data);
+    this.rememberPatches(this.patchListKey('commit', owner, repo, sha), files);
+    return files.map(mapFile);
   }
 
   async listChecks(): Promise<CiCheck[]> {
