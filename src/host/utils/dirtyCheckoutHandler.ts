@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { GitService } from '../git/GitService';
+import { shelveWorkingTree } from '../git/ShelveService';
 import { logInfo } from './Logger';
 
 interface DirtyCheckoutOptions {
@@ -12,7 +13,7 @@ interface DirtyCheckoutOptions {
 export interface DirtyCheckoutResult {
   /** True when originalError matched the dirty-tree pattern and the recovery menu was shown. */
   matched: boolean;
-  /** True only when the user picked an action that actually completed a checkout (stash/migrate/force) — false for Cancel or a dismissed menu, even though `matched` is true. */
+  /** True only when the user picked an action that actually completed a checkout (shelve/migrate/force) — false for Cancel or a dismissed menu, even though `matched` is true. */
   succeeded: boolean;
 }
 
@@ -51,22 +52,20 @@ export async function handleDirtyCheckout(
   };
   const items: ActionItem[] = [
     {
-      label: `$(archive) ${vscode.l10n.t('Stash and checkout')}`,
-      detail: vscode.l10n.t('Save changes to stash, then switch to the branch'),
+      label: `$(archive) ${vscode.l10n.t('Shelve and checkout')}`,
+      detail: vscode.l10n.t('Save changes to a shelf, then switch to the branch'),
       action: async () => {
-        await repo.stashPush(`WIP before checkout to ${branchName}`);
+        await shelveWorkingTree(repo.rootPath, `WIP before checkout to ${branchName}`);
         await doCheckout();
-        vscode.window.showInformationMessage(vscode.l10n.t('[{0}]: changes stashed, switched to "{1}"', repoLabel, branchName));
-        logInfo(`checkout:${repoLabel}`, `[${repoLabel}]: changes stashed, switched to "${branchName}"`);
+        vscode.window.showInformationMessage(vscode.l10n.t('[{0}]: changes shelved, switched to "{1}"', repoLabel, branchName));
+        logInfo(`checkout:${repoLabel}`, `[${repoLabel}]: changes shelved, switched to "${branchName}"`);
       },
     },
     {
       label: `$(arrow-right) ${vscode.l10n.t('Bring changes to new branch')}`,
       detail: vscode.l10n.t('Carry uncommitted changes into the new branch'),
       action: async () => {
-        await repo.stashPush(`WIP migrating to ${branchName}`);
-        await doCheckout();
-        await repo.stashPop();
+        await repo.carryUncommittedChanges(doCheckout);
         vscode.window.showInformationMessage(vscode.l10n.t('[{0}]: changes migrated to "{1}"', repoLabel, branchName));
         logInfo(`checkout:${repoLabel}`, `[${repoLabel}]: changes migrated to "${branchName}"`);
       },

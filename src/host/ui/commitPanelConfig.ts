@@ -5,19 +5,17 @@ import type { CommitPanelConfig, CommitPanelTabId } from '../types/messages';
 const SETTING_TO_TAB: Record<string, CommitPanelTabId> = {
   changes: 'changes',
   shelf: 'shelf',
-  stash: 'stash',
   worktrees: 'worktree',
   pullRequests: 'pullrequests',
   issues: 'issues',
   sync: 'push',
 };
 
-const DEFAULT_ORDER: CommitPanelTabId[] = ['changes', 'shelf', 'stash', 'worktree', 'issues', 'pullrequests', 'push'];
+const DEFAULT_ORDER: CommitPanelTabId[] = ['changes', 'shelf', 'worktree', 'issues', 'pullrequests', 'push'];
 
 /** The `show*Tab` setting of each tab that can be hidden. */
 const SHOW_SETTING: Partial<Record<CommitPanelTabId, string>> = {
   shelf: 'showShelfTab',
-  stash: 'showStashTab',
   worktree: 'showWorktreesTab',
   pullrequests: 'showPullRequestsTab',
   issues: 'showIssuesTab',
@@ -55,7 +53,6 @@ export function getCommitPanelConfig(lastTab: CommitPanelTabId | undefined): Com
     badges: {
       changes: cfg.get<boolean>('showChangesBadge', true),
       shelf: cfg.get<boolean>('showShelfBadge', false),
-      stash: cfg.get<boolean>('showStashBadge', false),
       worktree: cfg.get<boolean>('showWorktreesBadge', false),
       pullrequests: cfg.get<boolean>('showPullRequestsBadge', true),
       issues: cfg.get<boolean>('showIssuesBadge', true),

@@ -12,6 +12,7 @@ import { logInfo, logWarn, logError, notifyWithLogAction } from '../utils/Logger
 import { plural } from '../utils/plural';
 import { offerRenameBranchRemoteSync } from '../utils/renameBranchRemoteSync';
 import { handleDirtyCheckout } from '../utils/dirtyCheckoutHandler';
+import { shelveWorkingTree } from '../git/ShelveService';
 import { promptBranchName, sanitizeBranchName, validateBranchNameInput } from '../utils/branchNamePrompt';
 import { pickRefQuickPick } from '../utils/refPicker';
 
@@ -2549,7 +2550,7 @@ export class BranchStatusBar implements vscode.Disposable {
             if (isDirty) {
               const pick = await vscode.window.showQuickPick(
                 [
-                  { label: `$(archive) ${vscode.l10n.t('Stash and merge')}`, detail: vscode.l10n.t('Save local changes to stash, then merge'), value: 'stash' },
+                  { label: `$(archive) ${vscode.l10n.t('Shelve and merge')}`, detail: vscode.l10n.t('Save local changes to a shelf, then merge'), value: 'shelve' },
                   { label: `$(close) ${vscode.l10n.t('Cancel')}`, detail: '', value: 'cancel' },
                 ],
                 {
@@ -2558,9 +2559,9 @@ export class BranchStatusBar implements vscode.Disposable {
                   ignoreFocusOut: true,
                 }
               );
-              if (pick?.value === 'stash') {
+              if (pick?.value === 'shelve') {
                 try {
-                  await repo.stashPush(`WIP before merge of ${from}`);
+                  await shelveWorkingTree(repo.rootPath, `WIP before merge of ${from}`);
                   if (!(await repo.merge(from)).upToDate) merged++;
                 } catch (e2: unknown) {
                   logError(`merge:${meta.name}`, formatGitError(e2), getRawErrorDetail(e2));

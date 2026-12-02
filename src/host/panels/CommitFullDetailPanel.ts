@@ -85,7 +85,7 @@ async function setupPanel(
   manager: WorkspaceGitManager,
   repoId: string,
   hash: string,
-  profileService?: import('../git/GitProfileService').GitProfileService,
+  _profileService?: import('../git/GitProfileService').GitProfileService,
 ): Promise<void> {
   const repo = manager.getRepo(repoId);
   if (!repo) {
@@ -95,45 +95,29 @@ async function setupPanel(
     return;
   }
 
-  const isStash = hash.startsWith('stash@{');
+  if (hash.startsWith('stash@{')) {
+    vscode.window.showErrorMessage(vscode.l10n.t('Git stashes are not shown here. Use Shelve to set changes aside.'));
+    panel.dispose();
+    return;
+  }
 
   let commitInfo: { hash: string; shortHash: string; message: string; authorName: string; authorEmail: string; authorDate: string; committerDate: string; parents: string[] };
   let files: Array<{ path: string; status: string; added?: number; removed?: number }> = [];
   let refs: string[] = [];
   let fullMessage = '';
-  let stashBranch: string | undefined;
-  let stashHash: string | undefined;
-  let stashFiles: Array<{ path: string; status: string; added?: number; removed?: number }> | undefined;
 
   try {
-    if (isStash) {
-      // A stash ref isn't a real commit git log can decorate — read it from the stash
-      // list instead, the same way the Log Panel builds a stash's CommitNode.
-      const stash = (await repo.stashList()).find(s => s.ref === hash);
-      if (!stash) throw new Error(vscode.l10n.t('Stash not found'));
-      commitInfo = {
-        hash: stash.ref, shortHash: stash.ref, message: stash.message || `WIP on ${stash.branch}`,
-        authorName: '', authorEmail: '', authorDate: stash.date, committerDate: stash.date,
-        parents: stash.parentHash ? [stash.parentHash] : [],
-      };
-      fullMessage = commitInfo.message;
-      files = stash.files;
-      stashBranch = stash.branch;
-      stashHash = stash.hash || undefined;
-      stashFiles = stash.files;
-    } else {
-      // getCommitNode reuses GitService's batch-log parser (%D decoration token) to get real
-      // refs pointing at this commit — getCommitMeta has no refs at all.
-      const [node, meta, msg] = await Promise.all([
-        repo.getCommitNode(hash).catch(() => null),
-        repo.getCommitMeta(hash),
-        repo.getFullCommitMessage(hash),
-      ]);
-      commitInfo = meta;
-      refs = node?.refs ?? [];
-      fullMessage = msg.trim();
-      files = await repo.getCommitFiles(hash, commitInfo.parents);
-    }
+    // getCommitNode reuses GitService's batch-log parser (%D decoration token) to get real
+    // refs pointing at this commit — getCommitMeta has no refs at all.
+    const [node, meta, msg] = await Promise.all([
+      repo.getCommitNode(hash).catch(() => null),
+      repo.getCommitMeta(hash),
+      repo.getFullCommitMessage(hash),
+    ]);
+    commitInfo = meta;
+    refs = node?.refs ?? [];
+    fullMessage = msg.trim();
+    files = await repo.getCommitFiles(hash, commitInfo.parents);
   } catch (e: unknown) {
     showGitError('commitFullDetail:load', e);
     panel.dispose();
@@ -145,15 +129,11 @@ async function setupPanel(
 
   if (commitInfo.message) {
     const shortMessage = truncateTitle(commitInfo.message);
-    panel.title = isStash
-      ? vscode.l10n.t('Stash {0} - {1}', commitInfo.shortHash, shortMessage)
-      : vscode.l10n.t('Commit {0} - {1}', commitInfo.shortHash, shortMessage);
+    panel.title = vscode.l10n.t('Commit {0} - {1}', commitInfo.shortHash, shortMessage);
   } else {
-    panel.title = isStash
-      ? vscode.l10n.t('Stash {0}', commitInfo.shortHash)
-      : vscode.l10n.t('Commit {0}', commitInfo.shortHash);
+    panel.title = vscode.l10n.t('Commit {0}', commitInfo.shortHash);
   }
-  panel.iconPath = panelIcon(extensionUri, isStash ? 'git-stash' : 'git-commit');
+  panel.iconPath = panelIcon(extensionUri, 'git-commit');
 
   // Re-applied here (not just at createWebviewPanel time) so a panel restored via
   // registerWebviewPanelSerializer also gets the icon theme extension roots.
@@ -177,17 +157,6 @@ async function setupPanel(
 
   const iconTheme = await loadIconTheme(panel.webview).catch(() => ({ type: 'none' as const }));
 
-  // Only needed for a stash — its author section shows "you" (the active profile),
-  // matching how it's committed, not a fixed author baked into the entry.
-  let activeProfile: { name: string; gitName: string; gitEmail: string; builtIn?: 'local' | 'global' } | undefined;
-  if (isStash && profileService) {
-    const result = await profileService.getEffectiveProfile(repo.rootPath);
-    if (result) {
-      const { profile } = result;
-      activeProfile = { name: profile.name, gitName: profile.gitName, gitEmail: profile.gitEmail, ...(profile.builtIn ? { builtIn: profile.builtIn } : {}) };
-    }
-  }
-
   gate.post({
     type: 'COMMITFULLDETAIL_INIT',
     repoId,
@@ -203,12 +172,10 @@ async function setupPanel(
       committerDate: commitInfo.committerDate,
       parents: commitInfo.parents,
       refs,
-      ...(isStash ? { isStash: true as const, stashRef: hash, stashHash, stashBranch, stashFiles } : {}),
     },
     fullMessage,
     files,
     iconTheme,
-    activeProfile,
   } satisfies HostToCommitFullDetailMsg);
 }
 

@@ -14,7 +14,6 @@ import { layoutTabBar, type TabBarWidths } from './tabBarLayout';
 import { ContextMenu, type ContextMenuEntry } from './components/ContextMenu';
 import { ShelvePanel } from './components/ShelvePanel';
 import { EmptyTabState } from './components/EmptyTabState';
-import { StashTab } from './components/StashTab';
 import { PushTab } from './components/PushTab';
 import { WorktreePanel } from './components/WorktreePanel';
 import { WorkingTreeBranchDiff, type WorkingTreeDiffGroup } from '../gitLog/components/WorkingTreeBranchDiff';
@@ -26,7 +25,7 @@ import { ScrollArea } from '../shared/ScrollArea';
 import { useResize } from '../shared/useResize';
 import { ResizeHandle } from '../shared/ResizeHandle';
 import { handleTreeNavKeyDown } from '../shared/keyboardNav';
-import type { CommitToHostMsg, HostToCommitMsg, ShelveEntry, StashEntry, UnpushedCommit, WorktreeEntry, RepoPullRequests, ForgeProvider, PullRequestSummary, RepoIssues, IssueSummary } from '../shared/msgTypes';
+import type { CommitToHostMsg, HostToCommitMsg, ShelveEntry, UnpushedCommit, WorktreeEntry, RepoPullRequests, ForgeProvider, PullRequestSummary, RepoIssues, IssueSummary } from '../shared/msgTypes';
 import type { CommitPanelConfig } from '../../host/types/messages';
 import type { FileStatus, GitFileStatus, RepoStatus } from '../shared/types';
 import { CHANGELIST_DEFAULT_ID, CHANGELIST_UNVERSIONED_ID } from '../shared/types';
@@ -79,7 +78,6 @@ function dynItems(items: ContextMenuEntry[], n: number): ContextMenuEntry[] {
   const label = (id: string) => {
     if (id === 'rollback'    || id === 'cl-rollback') return plural(n, l10n.t('Rollback this file'), l10n.t('Rollback {0} files', n));
     if (id === 'shelve'      || id === 'cl-shelve')   return plural(n, l10n.t('Silently Shelve this file'), l10n.t('Silently Shelve {0} files', n));
-    if (id === 'stash'       || id === 'cl-stash')    return plural(n, l10n.t('Silently Stash this file'), l10n.t('Silently Stash {0} files', n));
     return null;
   };
   return items.map(i => {
@@ -112,7 +110,6 @@ const AMEND_FOLDER_CONTEXT_ITEMS = (): ContextMenuEntry[] => [
 const FILE_CONTEXT_ITEMS = (): ContextMenuEntry[] => [
   { id: 'rollback',        label: l10n.t('Rollback'),            icon: 'discard' },
   { id: 'shelve',          label: l10n.t('Shelve'),              icon: 'archive' },
-  { id: 'stash',           label: l10n.t('Stash'),               icon: 'git-stash' },
   { id: 'diff',            label: l10n.t('Show Diff'),           icon: 'diff' },
   { id: 'compare-with',    label: l10n.t('Compare with…'),       icon: 'git-compare' },
   { id: 'file-history',    label: l10n.t('Show File History'),   icon: 'history' },
@@ -133,7 +130,6 @@ const FILE_CONTEXT_ITEMS_CONFLICT = (): ContextMenuEntry[] => [
 const FOLDER_CONTEXT_ITEMS = (): ContextMenuEntry[] => [
   { id: 'rollback',  label: l10n.t('Rollback'),           icon: 'discard' },
   { id: 'shelve',    label: l10n.t('Shelve Changes'),      icon: 'archive' },
-  { id: 'stash',     label: l10n.t('Stash Changes'),       icon: 'git-stash' },
   { id: 'compare-with', label: l10n.t('Compare with…'),    icon: 'git-compare' },
   { id: 'file-history', label: l10n.t('Show History'),    icon: 'history' },
   { separator: true },
@@ -147,7 +143,6 @@ const FOLDER_CONTEXT_ITEMS = (): ContextMenuEntry[] => [
 const REPO_CONTEXT_ITEMS = (): ContextMenuEntry[] => [
   { id: 'rollback',          label: l10n.t('Rollback'),              icon: 'discard' },
   { id: 'shelve',            label: l10n.t('Shelve Changes'),         icon: 'archive' },
-  { id: 'stash',             label: l10n.t('Stash Changes'),          icon: 'git-stash' },
   { separator: true },
   { id: 'manage-repo',       label: l10n.t('Manage Repository'),      icon: 'git-branch' },
   { id: 'view-git-log',      label: l10n.t('View Log Panel'),           icon: 'git-commit' },
@@ -175,7 +170,6 @@ const VSCODE_FILE_UNSTAGED_ITEMS = (): ContextMenuEntry[] => [
   { id: 'stage',           label: l10n.t('Stage'),                icon: 'add' },
   { id: 'rollback',        label: l10n.t('Rollback'),             icon: 'discard' },
   { id: 'shelve',          label: l10n.t('Shelve'),               icon: 'archive' },
-  { id: 'stash',           label: l10n.t('Stash'),                icon: 'git-stash' },
   { separator: true },
   { id: 'diff',            label: l10n.t('Show Diff'),            icon: 'diff' },
   { id: 'compare-with',    label: l10n.t('Compare with…'),        icon: 'git-compare' },
@@ -201,7 +195,6 @@ const VSCODE_FOLDER_UNSTAGED_ITEMS = (): ContextMenuEntry[] => [
   { id: 'stage',    label: l10n.t('Stage Folder'),         icon: 'add' },
   { id: 'rollback', label: l10n.t('Rollback'),             icon: 'discard' },
   { id: 'shelve',   label: l10n.t('Shelve Changes'),        icon: 'archive' },
-  { id: 'stash',    label: l10n.t('Stash Changes'),         icon: 'git-stash' },
   { id: 'compare-with', label: l10n.t('Compare with…'),    icon: 'git-compare' },
   { id: 'file-history', label: l10n.t('Show History'),     icon: 'history' },
   { separator: true },
@@ -231,7 +224,6 @@ const VSCODE_REPO_UNSTAGED_ITEMS = (): ContextMenuEntry[] => [
   { id: 'stage-all',         label: l10n.t('Stage All'),             icon: 'add' },
   { id: 'rollback',          label: l10n.t('Rollback'),               icon: 'discard' },
   { id: 'shelve',            label: l10n.t('Shelve Changes'),          icon: 'archive' },
-  { id: 'stash',             label: l10n.t('Stash Changes'),           icon: 'git-stash' },
   { separator: true },
   { id: 'manage-repo',       label: l10n.t('Manage Repository'),       icon: 'git-branch' },
   { id: 'view-git-log',      label: l10n.t('View Log Panel'),            icon: 'git-commit' },
@@ -266,7 +258,6 @@ const CHANGELIST_EMPTY_AREA_ITEMS = (): ContextMenuEntry[] => [
 const CHANGELIST_HEADER_ITEMS_FIXED = (): ContextMenuEntry[] => [
   { id: 'cl-rollback', label: l10n.t('Rollback'),          icon: 'discard' },
   { id: 'cl-shelve',   label: l10n.t('Shelve Changes'),    icon: 'archive' },
-  { id: 'cl-stash',    label: l10n.t('Stash Changes'),     icon: 'git-stash' },
   { separator: true },
   { id: 'cl-new',      label: l10n.t('New Changelist…'),   icon: 'add' },
   { separator: true },
@@ -276,7 +267,6 @@ const CHANGELIST_HEADER_ITEMS_FIXED = (): ContextMenuEntry[] => [
 const CHANGELIST_HEADER_ITEMS_UNVERSIONED = (): ContextMenuEntry[] => [
   { id: 'cl-rollback',   label: l10n.t('Rollback'),         icon: 'discard' },
   { id: 'cl-shelve',     label: l10n.t('Shelve Changes'),   icon: 'archive' },
-  { id: 'cl-stash',      label: l10n.t('Stash Changes'),    icon: 'git-stash' },
   { separator: true },
   { id: 'cl-add-to-git', label: l10n.t('Add to Git'),       icon: 'add' },
   { separator: true },
@@ -288,7 +278,6 @@ const CHANGELIST_HEADER_ITEMS_UNVERSIONED = (): ContextMenuEntry[] => [
 const CHANGELIST_HEADER_ITEMS_CUSTOM = (): ContextMenuEntry[] => [
   { id: 'cl-rollback', label: l10n.t('Rollback'),          icon: 'discard' },
   { id: 'cl-shelve',   label: l10n.t('Shelve Changes'),    icon: 'archive' },
-  { id: 'cl-stash',    label: l10n.t('Stash Changes'),     icon: 'git-stash' },
   { separator: true },
   { id: 'cl-new',      label: l10n.t('New Changelist…'),   icon: 'add' },
   { id: 'cl-rename',   label: l10n.t('Rename Changelist…'), icon: 'edit' },
@@ -298,10 +287,22 @@ const CHANGELIST_HEADER_ITEMS_CUSTOM = (): ContextMenuEntry[] => [
   { id: 'refresh',     label: l10n.t('Refresh'),           icon: 'refresh' },
 ];
 
-type TabId = 'changes' | 'shelf' | 'stash' | 'push' | 'worktree' | 'pullrequests' | 'issues' | 'branchdiff';
+type TabId = 'changes' | 'shelf' | 'push' | 'worktree' | 'pullrequests' | 'issues' | 'branchdiff';
 
 function App() {
   const store = useCommitStore();
+  // On unless the user has turned it off. Off sends `git commit --no-verify`.
+  const [runGitHooks, setRunGitHooksState] = useState(() => {
+    const saved = getVsCodeApi().getState<{ runGitHooks?: boolean }>();
+    return saved?.runGitHooks !== false;
+  });
+  const runGitHooksRef = useRef(runGitHooks);
+  runGitHooksRef.current = runGitHooks;
+  const setRunGitHooks = (run: boolean) => {
+    setRunGitHooksState(run);
+    const prev = getVsCodeApi().getState<Record<string, unknown>>() ?? {};
+    getVsCodeApi().setState({ ...prev, runGitHooks: run });
+  };
   const { panelRef: commitFormRef, onMouseDown: onCommitFormResize } = useResize({
     id: 'commit.form', axis: 'y', side: 'after', initial: 220, min: 140,
   });
@@ -315,7 +316,7 @@ function App() {
   // Read from the message handler, registered once.
   const keepCommitMessageRef = useRef(false);
   keepCommitMessageRef.current = !!panelConfig?.keepCommitMessage;
-  const baseTabs: TabId[] = panelConfig?.tabs ?? ['changes', 'shelf', 'stash', 'worktree', 'issues', 'pullrequests', 'push'];
+  const baseTabs: TabId[] = panelConfig?.tabs ?? ['changes', 'shelf', 'worktree', 'issues', 'pullrequests', 'push'];
   const shownTabs: TabId[] = branchDiff ? [...baseTabs, 'branchdiff'] : baseTabs;
   const shownKey = shownTabs.join(',');
   // A tab turned off while open, or the Diff tab once its comparison is closed, hands over to Changes.
@@ -334,11 +335,6 @@ function App() {
   const [shelveMap, setShelveMap]       = useState<Record<string, ShelveEntry[]>>({});
   const [shelveLoading, setShelveLoading] = useState<Record<string, boolean>>({});
   const [shelveError, setShelveError]   = useState<Record<string, string | null>>({});
-
-  // ── Stash state ───────────────────────────────────────────────────────────
-  const [stashMap, setStashMap]       = useState<Record<string, StashEntry[]>>({});
-  const [stashLoading, setStashLoading] = useState<Record<string, boolean>>({});
-  const [stashError, setStashError]   = useState<Record<string, string | null>>({});
 
   // ── Worktree state ────────────────────────────────────────────────────────
   const [worktreeRepos, setWorktreeRepos] = useState<Array<{ repoId: string; repoName: string; repoColor: string; worktrees: WorktreeEntry[]; isLinkedWorktree: boolean }>>([]);
@@ -416,9 +412,6 @@ function App() {
     setShelveMap(pruneRecord);
     setShelveLoading(pruneRecord);
     setShelveError(pruneRecord);
-    setStashMap(pruneRecord);
-    setStashLoading(pruneRecord);
-    setStashError(pruneRecord);
     setUnpushedMap(pruneRecord);
     setDetachedWarnings(pruneRecord);
     setWorktreeRepos(prev => prev.filter(r => currentRepoIds.has(r.repoId)));
@@ -590,7 +583,7 @@ function App() {
           });
           break;
         case 'COMMIT_STATUS_UPDATE':
-          store.setStatus(msg.repos, msg.status, msg.iconTheme, msg.defaultCommitAction, msg.defaultSaveAction, msg.hasWorkspaceFolder, msg.activeProfile);
+          store.setStatus(msg.repos, msg.status, msg.iconTheme, msg.defaultCommitAction, msg.hasWorkspaceFolder, msg.activeProfile);
           if (msg.panelConfig) setPanelConfig(msg.panelConfig);
           if (Array.isArray(msg.status.repos) && useCommitStore.getState().changesViewMode === 'vscode') {
             const prevCounts = prevUnstagedCountsRef.current;
@@ -707,26 +700,6 @@ function App() {
             // Refresh the shelf list for the affected repo after any successful op
             setShelveLoading(prev => ({ ...prev, [msg.repoId]: true }));
             getVsCodeApi().postMessage({ type: 'SHELVE_LIST', requestId: generateId(), repoId: msg.repoId } satisfies CommitToHostMsg);
-          }
-          break;
-
-        case 'STASH_LIST_RESULT':
-          setStashLoading(prev => ({ ...prev, [msg.repoId]: false }));
-          if (msg.error) {
-            setStashError(prev => ({ ...prev, [msg.repoId]: msg.error ?? null }));
-          } else {
-            setStashMap(prev => ({ ...prev, [msg.repoId]: msg.stashes }));
-            setStashError(prev => ({ ...prev, [msg.repoId]: null }));
-          }
-          break;
-
-        case 'STASH_OP_RESULT':
-          if (!msg.ok) {
-            if (msg.error && msg.error !== 'Cancelled') notifyError(msg.error);
-          } else {
-            // Refresh stash list for affected repo
-            setStashLoading(prev => ({ ...prev, [msg.repoId]: true }));
-            getVsCodeApi().postMessage({ type: 'STASH_LIST', requestId: generateId(), repoId: msg.repoId } satisfies CommitToHostMsg);
           }
           break;
 
@@ -927,33 +900,6 @@ function App() {
 
   const handleOpenFileDiff = useCallback((repoId: string, shelveId: string, filePath: string) => {
     send({ type: 'SHELVE_OPEN_FILE_DIFF', repoId, shelveId, filePath });
-  }, [send]);
-
-  // ── Stash callbacks ───────────────────────────────────────────────────────
-
-  const requestStashList = useCallback((repoId: string) => {
-    setStashLoading(prev => ({ ...prev, [repoId]: true }));
-    send({ type: 'STASH_LIST', requestId: generateId(), repoId });
-  }, [send]);
-
-  const handleStashApply = useCallback((repoId: string, stashRef: string) => {
-    send({ type: 'STASH_APPLY', requestId: generateId(), repoId, stashRef });
-  }, [send]);
-
-  const handleStashPop = useCallback((repoId: string, stashRef: string) => {
-    send({ type: 'STASH_POP', requestId: generateId(), repoId, stashRef });
-  }, [send]);
-
-  const handleStashDrop = useCallback((repoId: string, stashRef: string) => {
-    send({ type: 'STASH_DROP', requestId: generateId(), repoId, stashRef });
-  }, [send]);
-
-  const handleRenameStash = useCallback((repoId: string, stashRef: string, currentMessage: string) => {
-    send({ type: 'STASH_RENAME', requestId: generateId(), repoId, stashRef, currentMessage });
-  }, [send]);
-
-  const handleStashShowFileDiff = useCallback((repoId: string, stashRef: string, filePath: string) => {
-    send({ type: 'STASH_OPEN_FILE_DIFF', repoId, stashRef, filePath });
   }, [send]);
 
   // ── Worktree callbacks ────────────────────────────────────────────────────
@@ -1164,14 +1110,13 @@ function App() {
   // single repo left after a filter (no changes, nothing shelved…) keeps its color and dot.
   const workspaceSingleRepo = allRepos.length === 1;
 
-  // Shelf and Stash list only the repos that have entries (or an error to show), so each tab
+  // The Shelf lists only the repos that have entries (or an error to show), so the tab
   // needs every repo's list — not only those of the panels on screen, which used to load
   // their own on mount. Repos that turn out empty are left out, and the tab says so when none
   // remain. The only repo listed is shown as the single one: open, with the repo icon.
   const repoIdsKey = repos.map(r => r.repoId).join('\n');
   useEffect(() => {
     if (activeTab === 'shelf') repos.forEach(r => { if (!(r.repoId in shelveMap) && !shelveLoading[r.repoId]) requestShelveList(r.repoId); });
-    if (activeTab === 'stash') repos.forEach(r => { if (!(r.repoId in stashMap) && !stashLoading[r.repoId]) requestStashList(r.repoId); });
   }, [activeTab, repoIdsKey]);
 
   // The first configuration from the host picks the tab to open on (gitcharm.commitPanel.defaultTab); from then
@@ -1196,38 +1141,29 @@ function App() {
     if (initialTabAppliedRef.current && activeTab !== 'branchdiff') send({ type: 'COMMIT_ACTIVE_TAB', tab: activeTab });
   }, [activeTab]);
 
-  // The Shelf and Stash badges (off by default) need every repo's list even with the tab closed. Shelves and stashes
-  // can change outside the panel (a terminal, another window), so the lists are asked for again, quietly and at most
+  // The Shelf badge (off by default) needs every repo's list even with the tab closed. Shelves
+  // can change outside the panel (another window), so the lists are asked for again, quietly and at most
   // every few seconds, as the status changes. Worktrees come with every status change already.
   const shelfBadge = !!panelConfig?.badges.shelf;
-  const stashBadge = !!panelConfig?.badges.stash;
   const worktreeBadge = !!panelConfig?.badges.worktree;
   useEffect(() => {
-    if (!shelfBadge && !stashBadge) return;
+    if (!shelfBadge) return;
     const timer = setTimeout(() => {
-      for (const r of repos) {
-        if (shelfBadge) send({ type: 'SHELVE_LIST', requestId: generateId(), repoId: r.repoId });
-        if (stashBadge) send({ type: 'STASH_LIST', requestId: generateId(), repoId: r.repoId });
-      }
+      for (const r of repos) send({ type: 'SHELVE_LIST', requestId: generateId(), repoId: r.repoId });
     }, 2000);
     return () => clearTimeout(timer);
-  }, [shelfBadge, stashBadge, store.status]);
+  }, [shelfBadge, store.status]);
   useEffect(() => {
     if (worktreeBadge && worktreeRepos.length === 0) send({ type: 'WORKTREE_REQUEST_LIST' });
   }, [worktreeBadge]);
   const worktreeBranchOf = (repoStatus: RepoStatus) => metaMap.get(repoStatus.repoId)?.isWorktree
     ? (repoStatus.branch.detachedTag ?? repoStatus.branch.detachedHash ?? repoStatus.branch.name)
     : undefined;
-  const stashesOf = (repoStatus: RepoStatus) => {
-    const worktreeBranch = worktreeBranchOf(repoStatus);
-    return (stashMap[repoStatus.repoId] ?? []).filter(s => !worktreeBranch || s.branch === worktreeBranch);
-  };
-  // The name the first tab goes by in the current view mode, for the Shelf/Stash hints that point to it.
+  // The name the first tab goes by in the current view mode, for the Shelf hint that points to it.
   const changesTabName = (store.changesViewMode === 'changelists' || store.changesViewMode === 'vscode')
     ? l10n.t({ message: 'Commit', comment: ['Tab title: the tab with the commit form and changed files'] })
     : l10n.t({ message: 'Changes', comment: ['Tab title: list of changed files'] });
   const shelfRepos = repos.filter(r => (shelveMap[r.repoId]?.length ?? 0) > 0 || !!shelveError[r.repoId]);
-  const stashRepos = repos.filter(r => stashesOf(r).length > 0 || !!stashError[r.repoId]);
 
   // Keep unpushed-commit counts fresh for repos without upstream so the Push tab badge
   // shows the correct number even before the tab is opened. Upstream repos are live via aheadBehind.ahead.
@@ -1254,10 +1190,6 @@ function App() {
 
   // ── Context menu handlers ─────────────────────────────────────────────────
 
-  const doStash = useCallback((repoId: string, message: string, paths?: string[]) => {
-    send({ type: 'STASH_PUSH', requestId: generateId(), repoId, message, paths } satisfies CommitToHostMsg);
-  }, [send]);
-
   const handleMultiSelect = useCallback((file: FileStatus) => {
     setMultiSelectedFiles(prev =>
       prev.some(f => f.repoId === file.repoId && f.path === file.path)
@@ -1269,7 +1201,7 @@ function App() {
   const handleContextMenuSelect = useCallback((id: string) => {
     const file = ctxMenu?.file;
     if (!file) return;
-    if (file.amendOnly && (id === 'stage' || id === 'unstage' || id === 'rollback' || id === 'shelve' || id === 'stash' || id === 'gitignore' || id === 'delete')) return;
+    if (file.amendOnly && (id === 'stage' || id === 'unstage' || id === 'rollback' || id === 'shelve' || id === 'gitignore' || id === 'delete')) return;
     switch (id) {
       case 'stage':
         send({ type: 'COMMIT_STAGE_FILES', requestId: generateId(), repoId: file.repoId, paths: [file.path] });
@@ -1285,9 +1217,6 @@ function App() {
         break;
       case 'shelve':
         send({ type: 'SHELVE_PUSH', requestId: generateId(), repoId: file.repoId, name: 'Changes', paths: [file.path] });
-        break;
-      case 'stash':
-        doStash(file.repoId, 'Changes', [file.path]);
         break;
       case 'diff':
         openDiff(file.repoId, file.path);
@@ -1308,7 +1237,7 @@ function App() {
         send({ type: 'COMMIT_REQUEST_STATUS' });
         break;
     }
-  }, [ctxMenu, openDiff, doStash, send]);
+  }, [ctxMenu, openDiff, send]);
 
   const handleFolderContextMenuSelect = useCallback((id: string) => {
     const ctx = folderCtxMenu;
@@ -1332,10 +1261,6 @@ function App() {
         if (workingPaths.length === 0) break;
         send({ type: 'SHELVE_PUSH', requestId: generateId(), repoId: ctx.repoId, name: 'Changes', paths: workingPaths });
         break;
-      case 'stash':
-        if (workingPaths.length === 0) break;
-        doStash(ctx.repoId, 'Changes', workingPaths);
-        break;
       case 'compare-with':
         send({ type: 'COMMIT_COMPARE_FOLDER_WITH', repoId: ctx.repoId, folderPath: ctx.folderPath });
         break;
@@ -1353,7 +1278,7 @@ function App() {
         send({ type: 'COMMIT_REQUEST_STATUS' });
         break;
     }
-  }, [folderCtxMenu, doStash, send]);
+  }, [folderCtxMenu, send]);
 
   const handleRepoContextMenuSelect = useCallback((id: string) => {
     const ctx = repoCtxMenu;
@@ -1379,9 +1304,6 @@ function App() {
       case 'shelve':
         confirmShelve(ctx.repoId, 'Changes');
         break;
-      case 'stash':
-        doStash(ctx.repoId, 'WIP stash');
-        break;
       case 'manage-repo':
         send({ type: 'COMMIT_MANAGE_REPO', repoId: ctx.repoId });
         break;
@@ -1404,7 +1326,7 @@ function App() {
         send({ type: 'COMMIT_REQUEST_STATUS' });
         break;
     }
-  }, [repoCtxMenu, repos, doStash, confirmShelve, send]);
+  }, [repoCtxMenu, repos, confirmShelve, send]);
 
   // ── Changelist actions ────────────────────────────────────────────────────
 
@@ -1423,9 +1345,6 @@ function App() {
       }
       case 'cl-shelve':
         send({ type: 'CHANGELISTS_SHELVE', changelistId: ctx.changelistId, requestId: generateId() } satisfies CommitToHostMsg);
-        break;
-      case 'cl-stash':
-        send({ type: 'CHANGELISTS_STASH', changelistId: ctx.changelistId, requestId: generateId() } satisfies CommitToHostMsg);
         break;
       case 'cl-add-to-git': {
         const untrackedByRepo = new Map<string, string[]>();
@@ -1632,7 +1551,7 @@ function App() {
 
       const requestId = generateId();
       pendingCommitRef.current = { requestId, repoIds: targets.map(t => t.repoId) };
-      getVsCodeApi().postMessage({ type: 'COMMIT_DO_COMMIT_MULTI', requestId, repos: targets, andPush, openPullRequest } satisfies CommitToHostMsg);
+      getVsCodeApi().postMessage({ type: 'COMMIT_DO_COMMIT_MULTI', requestId, repos: targets, andPush, openPullRequest, runHooks: runGitHooksRef.current } satisfies CommitToHostMsg);
       return;
     }
 
@@ -1674,7 +1593,7 @@ function App() {
     store.setError(null);
     const requestId = generateId();
     pendingCommitRef.current = { requestId, repoIds: targets.map(t => t.repoId) };
-    getVsCodeApi().postMessage({ type: 'COMMIT_DO_COMMIT_MULTI', requestId, repos: targets, andPush, openPullRequest } satisfies CommitToHostMsg);
+    getVsCodeApi().postMessage({ type: 'COMMIT_DO_COMMIT_MULTI', requestId, repos: targets, andPush, openPullRequest, runHooks: runGitHooksRef.current } satisfies CommitToHostMsg);
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -1699,7 +1618,6 @@ function App() {
         // number of PRs actually downloaded so far — falls back to the downloaded count for providers/queries
         // where no cheap total is available (see ListPullRequestsResult.totalCount).
         const totalShelves = repos.reduce((sum, r) => sum + (shelveMap[r.repoId]?.length ?? 0), 0);
-        const totalStashes = repos.reduce((sum, r) => sum + (stashMap[r.repoId]?.length ?? 0), 0);
         // The linked worktrees: every repo has its main one.
         const totalWorktrees = worktreeRepos.reduce((sum, r) => sum + r.worktrees.filter(w => !w.isMain).length, 0);
         const totalPullRequests = pullRequestRepos.reduce((sum, r) => sum + (r.totalCount ?? r.pullRequests.length), 0);
@@ -1716,11 +1634,11 @@ function App() {
             };
           }
           return {
-            label: tab === 'changes' ? changesLabel : tab === 'shelf' ? l10n.t('Shelf') : tab === 'stash' ? l10n.t({ message: 'Stash', comment: ['Tab title: list of git stashes'] }) : tab === 'worktree' ? l10n.t('Worktrees') : tab === 'pullrequests' ? l10n.t('Pull Requests') : tab === 'issues' ? l10n.t('Issues') : l10n.t({ message: 'Sync', comment: ['Tab title: remote operations — commits to push and to pull'] }),
-            iconName: tab === 'changes' ? 'git-branch-changes' : tab === 'shelf' ? 'archive' : tab === 'stash' ? 'git-stash' : tab === 'worktree' ? 'worktree' : tab === 'pullrequests' ? 'git-pull-request' : tab === 'issues' ? 'issues' : 'cloud',
+            label: tab === 'changes' ? changesLabel : tab === 'shelf' ? l10n.t('Shelf') : tab === 'worktree' ? l10n.t('Worktrees') : tab === 'pullrequests' ? l10n.t('Pull Requests') : tab === 'issues' ? l10n.t('Issues') : l10n.t({ message: 'Sync', comment: ['Tab title: remote operations — commits to push and to pull'] }),
+            iconName: tab === 'changes' ? 'git-branch-changes' : tab === 'shelf' ? 'archive' : tab === 'worktree' ? 'worktree' : tab === 'pullrequests' ? 'git-pull-request' : tab === 'issues' ? 'issues' : 'cloud',
             badge: !(panelConfig ? panelConfig.badges[tab] : tab === 'changes' || tab === 'push' || tab === 'pullrequests' || tab === 'issues') ? 0
               : tab === 'changes' ? totalChanges : tab === 'push' ? totalOutOfSync : tab === 'pullrequests' ? totalPullRequests : tab === 'issues' ? totalIssues
-              : tab === 'shelf' ? totalShelves : tab === 'stash' ? totalStashes : tab === 'worktree' ? totalWorktrees : 0,
+              : tab === 'shelf' ? totalShelves : tab === 'worktree' ? totalWorktrees : 0,
           };
         };
         const selectTab = (tab: TabId) => {
@@ -1728,7 +1646,6 @@ function App() {
           // Skip refetching data that's already loaded — avoids a jarring loading flash every time the
           // tab is reopened; an explicit refresh (per-tab or per-repo) stays available for real refetches.
           if (tab === 'shelf') repos.forEach(r => { if (!(r.repoId in shelveMap)) requestShelveList(r.repoId); });
-          if (tab === 'stash') repos.forEach(r => { if (!(r.repoId in stashMap)) requestStashList(r.repoId); });
           if (tab === 'push') repos.forEach(r => requestUnpushedCommits(r.repoId));
           if (tab === 'worktree' && worktreeRepos.length === 0) requestWorktreeList();
           if (tab === 'pullrequests' && pullRequestRepos.length === 0) requestPullRequestList();
@@ -2146,6 +2063,8 @@ function App() {
               }
             }}
             onMessageChange={msg => store.setCommitMessage(msg)}
+            runHooks={runGitHooks}
+            onRunHooksChange={setRunGitHooks}
             onAmendToggle={repoId => {
               const turningOn = !(store.amendFlags[repoId] ?? false);
               store.setAmend(repoId, turningOn);
@@ -2226,50 +2145,6 @@ function App() {
                   onRequestList={requestShelveList}
                   onOpenFileDiff={handleOpenFileDiff}
                   isLast={i === shelfRepos.length - 1}
-                />
-              );
-            })}
-          </ScrollArea>
-          )
-        )}
-
-        {activeTab === 'stash' && (
-          /* Stash tab */
-          stashRepos.length === 0 ? (
-            repos.some(r => stashLoading[r.repoId])
-              ? <EmptyTabState icon="git-stash" message={l10n.t('Loading…')} loading />
-              : <EmptyTabState icon="git-stash" message={l10n.t('No stashes')} hint={l10n.t('A stash saves uncommitted changes in Git and clears them from the working tree. In the {0} tab, select the files, write a message and choose Stash Changes from the button next to Commit.', changesTabName)} />
-          ) : (
-          <ScrollArea style={css.repoList}>
-            {stashRepos.map((repoStatus, i) => {
-              const repoId = repoStatus.repoId;
-              const meta = metaMap.get(repoId);
-              const repoName = meta?.name ?? repoId.split('/').pop() ?? repoId;
-              const repoColor = meta?.color ?? '#4ec9b0';
-              const worktreeBranch = worktreeBranchOf(repoStatus);
-              const mainRepoName = meta?.mainWorktreePath?.split('/').pop();
-              return (
-                <StashTab
-                  key={repoId}
-                  repoId={repoId}
-                  repoName={repoName}
-                  repoColor={repoColor}
-                  worktreeBranch={worktreeBranch}
-                  mainRepoName={mainRepoName}
-                  multiRepo={multiRepo}
-                  singleRepo={stashRepos.length === 1}
-                  plainHeader={workspaceSingleRepo}
-                  stashes={stashesOf(repoStatus)}
-                  loading={stashLoading[repoId] ?? false}
-                  error={stashError[repoId] ?? null}
-                  viewMode={store.viewAndSort.fileViewMode}
-                  onApply={handleStashApply}
-                  onPop={handleStashPop}
-                  onDrop={handleStashDrop}
-                  onRename={handleRenameStash}
-                  onRequestList={requestStashList}
-                  onOpenFileDiff={handleStashShowFileDiff}
-                  isLast={i === stashRepos.length - 1}
                 />
               );
             })}
@@ -2472,7 +2347,6 @@ function App() {
             { id: 'add-to-git',    label: l10n.t('Add to Git'),          icon: 'add' },
             { id: 'rollback',      label: l10n.t('Rollback'),             icon: 'discard' },
             { id: 'shelve',        label: l10n.t('Shelve'),               icon: 'archive' },
-            { id: 'stash',         label: l10n.t('Stash'),                icon: 'git-stash' },
             { id: 'diff',          label: l10n.t('Show Diff'),            icon: 'diff' },
             { id: 'file-history',  label: l10n.t('Show File History'),    icon: 'history' },
             { separator: true },
@@ -2488,7 +2362,6 @@ function App() {
               { id: 'add-to-git',   label: l10n.t('Add to Git'),         icon: 'add' },
               { id: 'rollback',     label: l10n.t('Rollback'),            icon: 'discard' },
               { id: 'shelve',       label: l10n.t('Shelve'),              icon: 'archive' },
-              { id: 'stash',        label: l10n.t('Stash'),               icon: 'git-stash' },
               { id: 'diff',         label: l10n.t('Show Diff'),           icon: 'diff' },
               { id: 'file-history', label: l10n.t('Show File History'),   icon: 'history' },
               { separator: true },
@@ -2541,7 +2414,6 @@ function App() {
               { id: 'add-to-git', label: l10n.t('Add to Git'),        icon: 'add' },
               { id: 'rollback',   label: l10n.t('Rollback'),           icon: 'discard' },
               { id: 'shelve',     label: l10n.t('Shelve Changes'),     icon: 'archive' },
-              { id: 'stash',      label: l10n.t('Stash Changes'),      icon: 'git-stash' },
               { id: 'compare-with', label: l10n.t('Compare with…'),   icon: 'git-compare' },
               { id: 'file-history', label: l10n.t('Show History'),  icon: 'history' },
               { separator: true },
@@ -2587,7 +2459,6 @@ function App() {
           const baseItems: ContextMenuEntry[] = [
             { id: 'rollback',     label: l10n.t('Rollback'),              icon: 'discard' },
             { id: 'shelve',       label: l10n.t('Shelve Changes'),         icon: 'archive' },
-            { id: 'stash',        label: l10n.t('Stash Changes'),          icon: 'git-stash' },
             ...( (!isInDefaultCl || hasCustomCls) ? [{ separator: true } as ContextMenuEntry] : []),
             ...(!isInDefaultCl ? [{ id: 'add-to-git', label: l10n.t('Add to Git'), icon: 'add' } as ContextMenuEntry] : []),
             ...(hasCustomCls ? [{ id: 'move-to-cl', label: l10n.t('Move to Changelist…'), icon: 'list-unordered' } as ContextMenuEntry] : []),
@@ -2614,7 +2485,7 @@ function App() {
               const noChanges = totalFiles === 0;
               let items = noChanges
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                ? repoItems.filter(i => !('id' in i) || !['rollback', 'shelve', 'stash'].includes((i as any).id))
+                ? repoItems.filter(i => !('id' in i) || !['rollback', 'shelve'].includes((i as any).id))
                 : repoItems;
               if (noChanges) items = items.filter((item, i, arr) =>
                 !('separator' in item) || (i > 0 && !('separator' in arr[i - 1]))
@@ -2662,7 +2533,6 @@ function App() {
           ...(noneSubmodule && allSameRepo ? [
             { id: 'multi-rollback', label: l10n.t('Rollback {0} files', n), icon: 'discard' } as ContextMenuEntry,
             { id: 'multi-shelve',   label: l10n.t('Silently Shelve {0} files', n), icon: 'archive' } as ContextMenuEntry,
-            { id: 'multi-stash',    label: l10n.t('Silently Stash {0} files', n), icon: 'git-stash' } as ContextMenuEntry,
             { separator: true } as ContextMenuEntry,
           ] : []),
           ...(noneSubmodule ? [
@@ -2685,9 +2555,6 @@ function App() {
                   break;
                 case 'multi-shelve':
                   if (paths.length > 0) send({ type: 'SHELVE_PUSH', requestId: generateId(), repoId, name: 'Changes', paths });
-                  break;
-                case 'multi-stash':
-                  if (paths.length > 0) send({ type: 'STASH_PUSH', requestId: generateId(), repoId, message: 'Changes', paths });
                   break;
                 case 'multi-gitignore':
                   files.forEach(f => send({ type: 'COMMIT_ADD_TO_GITIGNORE', repoId: f.repoId, entryPath: f.path }));

@@ -322,3 +322,16 @@ export class ShelveService {
     return chunk?.trim() ?? '';
   }
 }
+
+let shelveStorageDir = '';
+
+/** Extension storage used by shelves. Set once at activation so checkout and merge can shelve without a panel. */
+export function configureShelveStorage(dir: string): void {
+  shelveStorageDir = dir;
+}
+
+/** Shelves every uncommitted change in the repository, the same way the Shelf tab does. */
+export async function shelveWorkingTree(rootPath: string, name: string): Promise<void> {
+  if (!shelveStorageDir) throw new Error('Shelf storage is not configured');
+  await new ShelveService(rootPath, shelveStorageDir).push(name);
+}

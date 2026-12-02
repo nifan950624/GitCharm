@@ -21,6 +21,7 @@ import { logInfo, logWarn, logError, notifyWithLogAction } from '../utils/Logger
 import { plural } from '../utils/plural';
 import { offerRenameBranchRemoteSync } from '../utils/renameBranchRemoteSync';
 import { handleDirtyCheckout } from '../utils/dirtyCheckoutHandler';
+import { shelveWorkingTree } from '../git/ShelveService';
 import { promptBranchName, sanitizeBranchName, validateBranchNameInput } from '../utils/branchNamePrompt';
 import { pickLocalDefaultBranch } from '../git/compareRange';
 import {
@@ -910,45 +911,6 @@ export class GitLogPanelProvider implements vscode.WebviewViewProvider, vscode.D
         }
 
         if (msg.skip === 0) void this.pushWorkingTreeStatus(origin).catch(() => {});
-
-        // Stashes belong to neither side of a compare range, so a compare view has none
-        if (msg.skip === 0 && !msg.compare) {
-          Promise.all(logRepoIds.map(async (repoId) => {
-            const repo = this.manager.getRepo(repoId);
-            if (!repo) return [];
-            try {
-              const stashes = await repo.stashList();
-              return stashes.map(s => ({
-                hash: s.ref,
-                // The ref is already in the row's stash badge; the hash column shows the stash commit
-                shortHash: s.hash.slice(0, 8) || s.ref,
-                repoId,
-                message: s.message || `WIP on ${s.branch}`,
-                authorName: '',
-                authorEmail: '',
-                authorDate: s.date,
-                committerDate: s.date,
-                parents: s.parentHash ? [s.parentHash] : [],
-                refs: [],
-                isStash: true as const,
-                stashRef: s.ref,
-                stashHash: s.hash || undefined,
-                stashBranch: s.branch,
-                stashFiles: s.files,
-              }));
-            } catch { return []; }
-          })).then(all => {
-            // Always post, empty included: an empty list is how the last stash
-            // disappearing is reported. Skipping it left a stash dropped elsewhere on
-            // screen until the webview remounted. The store bails on an unchanged list,
-            // so the repeated empty batch of a stash-less repo costs nothing.
-            //
-            // queriedRepoIds scopes the replace to the repos this request actually asked
-            // about — logRepoIds can be a single filtered repo, and without this the
-            // store's full-replace would wipe every other repo's stashes off screen.
-            post({ type: 'LOG_STASHES_BATCH', stashCommits: all.flat(), queriedRepoIds: logRepoIds });
-          }).catch(() => {});
-        }
         break;
       }
 
@@ -1351,7 +1313,7 @@ export class GitLogPanelProvider implements vscode.WebviewViewProvider, vscode.D
             const repoName = repoMeta?.name ?? msg.repoId;
             const pick = await vscode.window.showQuickPick(
               [
-                { label: `$(archive) ${vscode.l10n.t('Stash and merge')}`, detail: vscode.l10n.t('Save local changes to stash, then merge'), value: 'stash' },
+                { label: `$(archive) ${vscode.l10n.t('Shelve and merge')}`, detail: vscode.l10n.t('Save local changes to a shelf, then merge'), value: 'shelve' },
                 { label: `$(close) ${vscode.l10n.t('Cancel')}`, detail: '', value: 'cancel' },
               ],
               {
@@ -1360,15 +1322,15 @@ export class GitLogPanelProvider implements vscode.WebviewViewProvider, vscode.D
                 ignoreFocusOut: true,
               }
             );
-            if (pick?.value === 'stash') {
+            if (pick?.value === 'shelve') {
               try {
-                await repo.stashPush(`WIP before merge of ${msg.from}`);
+                await shelveWorkingTree(repo.rootPath, `WIP before merge of ${msg.from}`);
                 const { upToDate } = await repo.merge(msg.from);
                 post({ type: 'LOG_BRANCH_OP_RESULT', requestId: msg.requestId, ok: true });
                 post({ type: 'LOG_REFRESH' });
                 if (upToDate) vscode.window.showInformationMessage(vscode.l10n.t('"{0}" is already up to date — nothing to merge.', msg.from));
               } catch (e2: unknown) {
-                logError('merge:stash', formatGitError(e2), getRawErrorDetail(e2));
+                logError('merge:shelve', formatGitError(e2), getRawErrorDetail(e2));
                 post({ type: 'LOG_BRANCH_OP_RESULT', requestId: msg.requestId, ok: false, error: String(e2) });
               }
             }
@@ -2486,48 +2448,6 @@ export class GitLogPanelProvider implements vscode.WebviewViewProvider, vscode.D
       case 'LOG_SHOW_IN_COMMIT_PANEL':
         await vscode.commands.executeCommand('gitcharm.commitPanel.focus');
         break;
-
-      case 'LOG_STASH_APPLY': {
-        const repo = this.manager.getRepo(msg.repoId);
-        if (!repo) break;
-        try {
-          await repo.stashApply(msg.stashRef);
-          this.refresh();
-        } catch (e: unknown) {
-          showGitError('stashApply', e);
-        }
-        break;
-      }
-
-      case 'LOG_STASH_POP': {
-        const repo = this.manager.getRepo(msg.repoId);
-        if (!repo) break;
-        try {
-          await repo.stashPop(msg.stashRef);
-          this.refresh();
-        } catch (e: unknown) {
-          showGitError('stashPop', e);
-        }
-        break;
-      }
-
-      case 'LOG_STASH_DROP': {
-        const repo = this.manager.getRepo(msg.repoId);
-        if (!repo) break;
-        const dropLabel = vscode.l10n.t('Drop');
-        const confirm = await confirmAction('dropStashesAndShelves', 
-          vscode.l10n.t('Drop this stash? This cannot be undone.'),
-          { modal: true }, dropLabel
-        );
-        if (confirm !== dropLabel) break;
-        try {
-          await repo.stashDrop(msg.stashRef);
-          this.refresh();
-        } catch (e: unknown) {
-          showGitError('stashDrop', e);
-        }
-        break;
-      }
 
       case 'LOG_VIEW_LOCATION': {
         if (origin === 'sidebar' && msg.location !== this.dockedLocation) {

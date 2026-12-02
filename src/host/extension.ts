@@ -9,6 +9,7 @@ import { BranchStatusBar } from './ui/BranchStatusBar';
 import { BadgeController } from './ui/BadgeController';
 import { registerCommands } from './commands/registerCommands';
 import { ShelveDocumentProvider } from './utils/ShelveDocumentProvider';
+import { configureShelveStorage } from './git/ShelveService';
 import { FileAnnotationController } from './ui/FileAnnotationController';
 import { GitProfileService } from './git/GitProfileService';
 import { ProfileStatusBar } from './ui/ProfileStatusBar';
@@ -275,6 +276,7 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   const integrations = new IntegrationsService(integrationAccounts, pullRequestManager, manager);
 
+  configureShelveStorage(context.globalStorageUri.fsPath);
   const commitPanel = new CommitPanelProvider(context.extensionUri, manager, context.globalStorageUri.fsPath, shelveDocProvider, profileService, context.globalState, context.workspaceState, pullRequestManager);
 
   let startupNotificationsDone = false;

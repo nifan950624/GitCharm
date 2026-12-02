@@ -1457,9 +1457,7 @@ function CommitContextMenu({ commit, x, y, multiSelected, allCommits, currentBra
 
   const repoId = isMulti ? multiSelected[0].repoId : commit.repoId;
 
-  const hasStashInMulti = isMulti && multiSelected.some(c => c.isStash);
-
-  // Viewing the selection together works for any mix — commits, stashes, several repos
+  // Viewing the selection together works for any mix of commits and repositories.
   const viewCombinedDiffItem = (
     <div data-ctx-item="" style={ctxStyles.item} onClick={() => send({ type: 'LOG_VIEW_COMBINED_DIFF', groups: selectionGroups(multiSelected) })}>
       <Codicon name="diff-multiple" style={ctxStyles.icon} />
@@ -1491,8 +1489,7 @@ function CommitContextMenu({ commit, x, y, multiSelected, allCommits, currentBra
           <div style={ctxStyles.header}>{plural(multiSelected.length, l10n.t('1 commit selected'), l10n.t('{0} commits selected', multiSelected.length))}</div>
           <div style={ctxStyles.separator} />
           {viewCombinedDiffItem}
-          {!hasStashInMulti && (
-            <>
+          <>
               <div style={ctxStyles.separator} />
               <div data-ctx-item="" style={ctxStyles.item} onClick={() => send({ type: 'LOG_CREATE_PATCH_MULTI', requestId: generateId(), repoId, hashes: multiSelected.map(c => c.hash) })}>
                 <Codicon name="diff" style={ctxStyles.icon} />
@@ -1527,16 +1524,7 @@ function CommitContextMenu({ commit, x, y, multiSelected, allCommits, currentBra
                   </div>
                 </>
               )}
-            </>
-          )}
-          {hasStashInMulti && (
-            <>
-              <div style={ctxStyles.separator} />
-              <div style={{ ...ctxStyles.header, opacity: 0.45, fontSize: '11px' }}>
-                {l10n.t("Other actions don't apply to stashes")}
-              </div>
-            </>
-          )}
+          </>
         </div>
       </>
     );
@@ -1584,60 +1572,6 @@ function CommitContextMenu({ commit, x, y, multiSelected, allCommits, currentBra
             <span>{l10n.t('Compare with…')}</span>
           </div>
         )}
-        {commit.isStash ? (
-          <>
-            <div style={ctxStyles.separator} />
-            <div
-              data-ctx-item=""
-              style={ctxStyles.item}
-              onClick={() =>
-                send({
-                  type: "LOG_STASH_POP",
-                  requestId: generateId(),
-                  repoId: commit.repoId,
-                  stashRef: commit.hash,
-                })
-              }
-            >
-              <Codicon name="git-stash-pop" style={ctxStyles.icon} />
-              <span>{l10n.t('Pop Stash')}</span>
-            </div>
-            <div
-              data-ctx-item=""
-              style={ctxStyles.item}
-              onClick={() =>
-                send({
-                  type: "LOG_STASH_APPLY",
-                  requestId: generateId(),
-                  repoId: commit.repoId,
-                  stashRef: commit.hash,
-                })
-              }
-            >
-              <Codicon name="git-stash-apply" style={ctxStyles.icon} />
-              <span>{l10n.t('Apply Stash')}</span>
-            </div>
-            <div style={ctxStyles.separator} />
-            <div
-              data-ctx-item=""
-              style={{
-                ...ctxStyles.item,
-                color: "var(--vscode-errorForeground)",
-              }}
-              onClick={() =>
-                send({
-                  type: "LOG_STASH_DROP",
-                  requestId: generateId(),
-                  repoId: commit.repoId,
-                  stashRef: commit.hash,
-                })
-              }
-            >
-              <Codicon name="trash" style={ctxStyles.icon} />
-              <span>{l10n.t('Delete Stash')}</span>
-            </div>
-          </>
-        ) : (
           <>
             <div style={ctxStyles.separator} />
             <div
@@ -1875,7 +1809,7 @@ function CommitContextMenu({ commit, x, y, multiSelected, allCommits, currentBra
               </>
             )}
           </>
-        )}
+
       </div>
     </>
   );

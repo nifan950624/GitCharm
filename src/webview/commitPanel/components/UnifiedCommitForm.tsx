@@ -26,6 +26,9 @@ interface Props {
   onDeselectRepo: (repoId: string) => void;
   onMessageChange: (msg: string) => void;
   onAmendToggle: (repoId: string) => void;
+  /** When true, `git commit` runs hooks. Defaults to on. */
+  runHooks: boolean;
+  onRunHooksChange: (run: boolean) => void;
   onCommit: () => void;
   onCommitAndPush: () => void;
   /** Commit, push, then open the New Pull Request form on the pushed branch — one repository at a time. */
@@ -213,7 +216,7 @@ function syncDropdownItems(
 
 export function UnifiedCommitForm({
   message, repoStatuses, syncRepoStatuses, repoMetas, amendFlags,
-  loading, changesViewMode, defaultCommitAction = 'commit', vscodeSelectedRepos, getSelectedFilesForRepo, onDeselectRepo, onMessageChange, onAmendToggle, onCommit, onCommitAndPush, onCommitPushAndOpenPullRequest,
+  loading, changesViewMode, defaultCommitAction = 'commit', vscodeSelectedRepos, getSelectedFilesForRepo, onDeselectRepo, onMessageChange, onAmendToggle, runHooks, onRunHooksChange, onCommit, onCommitAndPush, onCommitPushAndOpenPullRequest,
   onShowHistory,
   onSyncAction, onPullRepos, onPushRepos, onForcePushRepos,
   onRebaseAction, subjectMaxLength = 0, insertRequest, onInsertHandled,
@@ -419,34 +422,44 @@ export function UnifiedCommitForm({
         </div>
       )}
 
-      {(showAmend || historyRepoId) && (
-        <div style={styles.fieldBar}>
-          {showAmend && (
-            <label style={styles.amendLabel} title={l10n.t('Modify the last commit instead of creating a new one. Rewrites history — avoid on shared branches.')}>
-              <input
-                type="checkbox"
-                checked={amend}
-                onChange={() => onAmendToggle(amendRepoId!)}
-                style={styles.amendCheck}
-              />
-              {l10n.t('Amend')}
-            </label>
-          )}
-          {historyRepoId && (
-            <button
-              type="button"
-              style={styles.historyBtn(historyHover)}
-              title={l10n.t('Recent commit messages')}
-              onMouseEnter={() => setHistoryHover(true)}
-              onMouseLeave={() => setHistoryHover(false)}
-              onClick={() => onShowHistory(historyRepoId)}
-            >
-              <Codicon name="history" style={{ fontSize: '14px' }} />
-              <span>{l10n.t('History')}</span>
-            </button>
-          )}
-        </div>
-      )}
+      <div style={styles.fieldBar}>
+        {showAmend && (
+          <label style={styles.amendLabel} title={l10n.t('Modify the last commit instead of creating a new one. Rewrites history — avoid on shared branches.')}>
+            <input
+              type="checkbox"
+              checked={amend}
+              onChange={() => onAmendToggle(amendRepoId!)}
+              style={styles.amendCheck}
+            />
+            {l10n.t('Amend')}
+          </label>
+        )}
+        {historyRepoId && (
+          <button
+            type="button"
+            style={styles.historyBtn(historyHover)}
+            title={l10n.t('Recent commit messages')}
+            onMouseEnter={() => setHistoryHover(true)}
+            onMouseLeave={() => setHistoryHover(false)}
+            onClick={() => onShowHistory(historyRepoId)}
+          >
+            <Codicon name="history" style={{ fontSize: '14px' }} />
+            <span>{l10n.t('History')}</span>
+          </button>
+        )}
+        <label
+          style={styles.hooksLabel}
+          title={l10n.t('Turn off to commit without running Git hooks (git commit --no-verify)')}
+        >
+          <input
+            type="checkbox"
+            checked={runHooks}
+            onChange={e => onRunHooksChange(e.target.checked)}
+            style={styles.amendCheck}
+          />
+          <span style={styles.hooksText}>{l10n.t('Git hooks')}</span>
+        </label>
+      </div>
       <div style={styles.messageField(textareaFocused)}>
         <textarea
           ref={textareaRef}
@@ -644,7 +657,10 @@ const styles = {
     alignItems: 'center',
     gap: '2px',
     flexShrink: 0,
+    flexWrap: 'nowrap',
+    minWidth: 0,
     minHeight: '22px',
+    overflow: 'hidden',
   } as React.CSSProperties,
   messageField: (focused: boolean): React.CSSProperties => ({
     flex: 1,
@@ -737,6 +753,8 @@ const styles = {
     cursor: 'pointer',
     fontSize: '12px',
     fontFamily: 'var(--vscode-font-family)',
+    flexShrink: 0,
+    whiteSpace: 'nowrap',
   }),
   amendCheck: {
     width: '13px',
@@ -756,5 +774,27 @@ const styles = {
     cursor: 'pointer',
     color: 'var(--vscode-foreground)',
     userSelect: 'none' as const,
+    whiteSpace: 'nowrap',
+  } as React.CSSProperties,
+  hooksLabel: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+    height: '22px',
+    padding: '0 6px',
+    flex: '0 1 auto',
+    minWidth: '32px',
+    overflow: 'hidden',
+    fontSize: '12px',
+    cursor: 'pointer',
+    color: 'var(--vscode-foreground)',
+    userSelect: 'none' as const,
+    whiteSpace: 'nowrap',
+  } as React.CSSProperties,
+  hooksText: {
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    minWidth: 0,
   } as React.CSSProperties,
 };

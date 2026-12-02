@@ -353,7 +353,7 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
         this.broadcastCommit({ type: 'COMMIT_PANEL_CONFIG', config: this.getPanelConfig() });
         this.badgeController?.refresh();
       }
-      if (e.affectsConfiguration('gitcharm.changesViewMode') || e.affectsConfiguration('gitcharm.defaultCommitAction') || e.affectsConfiguration('gitcharm.defaultSaveAction')) {
+      if (e.affectsConfiguration('gitcharm.changesViewMode') || e.affectsConfiguration('gitcharm.defaultCommitAction')) {
         this.changelistService?.setChangelistMode(this.getChangesViewMode() === 'changelists');
         this.manager.getAllStatuses().then(status => {
           this.postChangelistsUpdate(status);
@@ -392,9 +392,8 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
 
   private enrichCommitMsg(msg: HostToCommitMsg): void {
     if (msg.type === 'COMMIT_STATUS_UPDATE') {
-      const m = msg as typeof msg & { defaultCommitAction?: CommitAction; defaultSaveAction?: 'stash' | 'shelve'; hasWorkspaceFolder?: boolean };
+      const m = msg as typeof msg & { defaultCommitAction?: CommitAction; hasWorkspaceFolder?: boolean };
       if (m.defaultCommitAction === undefined) m.defaultCommitAction = this.getDefaultCommitAction();
-      if (m.defaultSaveAction === undefined) m.defaultSaveAction = this.getDefaultSaveAction();
       if (m.hasWorkspaceFolder === undefined) m.hasWorkspaceFolder = (vscode.workspace.workspaceFolders?.length ?? 0) > 0;
       if (m.activeProfile === undefined) m.activeProfile = this.cachedActiveProfile;
       if (m.panelConfig === undefined) m.panelConfig = this.getPanelConfig();
@@ -893,10 +892,6 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
     return vscode.workspace.getConfiguration('gitcharm').get<CommitAction>('defaultCommitAction', 'commit');
   }
 
-  private getDefaultSaveAction(): 'stash' | 'shelve' {
-    return vscode.workspace.getConfiguration('gitcharm').get<'stash' | 'shelve'>('defaultSaveAction', 'stash');
-  }
-
   getHiddenRepoIds(): string[] {
     return this.viewAndSortSettings.getAll().hiddenRepoIds;
   }
@@ -1186,7 +1181,7 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
         if (!repo) { logWarn('commit', 'Repo not found'); this.post({ type: 'COMMIT_OP_RESULT', requestId: msg.requestId, ok: false, error: vscode.l10n.t('Repo not found') }); return; }
         try {
           const creds = await this.getCommitCredentials(repo.rootPath);
-          const output = await repo.commit(msg.message, msg.amend, creds, s => this.profileService?.trace(s));
+          const output = await repo.commit(msg.message, msg.amend, creds, s => this.profileService?.trace(s), msg.runHooks === false);
           this.post({ type: 'COMMIT_OP_RESULT', requestId: msg.requestId, ok: true, output });
           logInfo('commit', `Committed${msg.amend ? ' (amend)' : ''} in ${msg.repoId}`);
           this.logProvider?.refresh();
@@ -1209,7 +1204,7 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
           async () => {
             try {
               const creds = await this.getCommitCredentials(repo.rootPath);
-              await repo.commit(msg.message, msg.amend, creds, s => this.profileService?.trace(s));
+              await repo.commit(msg.message, msg.amend, creds, s => this.profileService?.trace(s), msg.runHooks === false);
               await repo.push();
               this.post({ type: 'COMMIT_OP_RESULT', requestId: msg.requestId, ok: true });
               logInfo('commit-push', `Committed and pushed in ${msg.repoId}`);
@@ -1275,7 +1270,7 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
                 if (r.filesToUnstage.length > 0) await repo.unstageFiles(r.filesToUnstage);
                 if (r.filesToStage.length > 0) await repo.stageFiles(r.filesToStage);
                 const creds = await this.getCommitCredentials(repo.rootPath);
-                await repo.commit(r.message, r.amend, creds, s => this.profileService?.trace(s));
+                await repo.commit(r.message, r.amend, creds, s => this.profileService?.trace(s), msg.runHooks === false);
                 if (msg.andPush) await repo.push();
                 succeededRepoIds.push(r.repoId);
               } catch (e: unknown) {
@@ -2084,195 +2079,6 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
         break;
       }
 
-      case 'STASH_OPEN_FILE_DIFF': {
-        const repo = this.manager.getRepo(msg.repoId);
-        if (!repo) return;
-        try {
-          const fileName = msg.filePath.split('/').pop() ?? msg.filePath;
-          const absPath = path.join(repo.rootPath, msg.filePath);
-          const safeRef = msg.stashRef.replace(/[{}]/g, '_');
-
-          // Left: current working tree content (virtual doc to avoid VSCode git extension interference)
-          let currentContent = '';
-          try {
-            if (fs.existsSync(absPath)) currentContent = fs.readFileSync(absPath, 'utf8');
-          } catch { /* unreadable, keep empty */ }
-          const currentUri = ShelveDocumentProvider.buildUri(msg.repoId, `${safeRef}-current`, msg.filePath);
-          this.shelveDocProvider.set(currentUri, currentContent);
-
-          // Right: stashed version — tracked path first, then untracked (stash@{N}^3)
-          const stashedContent = await repo.getStashFileContent(msg.stashRef, msg.filePath);
-          const stashUri = ShelveDocumentProvider.buildUri(msg.repoId, safeRef, msg.filePath);
-          this.shelveDocProvider.set(stashUri, stashedContent);
-
-          await vscode.commands.executeCommand(
-            'vscode.diff',
-            currentUri,
-            stashUri,
-            vscode.l10n.t('{0} (Working Tree ↔ {1})', fileName, msg.stashRef)
-          );
-        } catch (e) {
-          showGitError('stash-diff', e);
-        }
-        break;
-      }
-
-      case 'STASH_LIST': {
-        const repo = this.manager.getRepo(msg.repoId);
-        if (!repo) {
-          logWarn('stash-list', 'Repo not found');
-          this.post({ type: 'STASH_LIST_RESULT', requestId: msg.requestId, repoId: msg.repoId, stashes: [], error: vscode.l10n.t('Repo not found') });
-          return;
-        }
-        try {
-          const stashes = await repo.stashList();
-          this.post({ type: 'STASH_LIST_RESULT', requestId: msg.requestId, repoId: msg.repoId, stashes });
-        } catch (e: unknown) {
-          logError('stash-list', formatGitError(e), getRawErrorDetail(e));
-          this.post({ type: 'STASH_LIST_RESULT', requestId: msg.requestId, repoId: msg.repoId, stashes: [], error: formatGitError(e) });
-        }
-        break;
-      }
-
-      case 'STASH_SHOW': {
-        const repo = this.manager.getRepo(msg.repoId);
-        if (!repo) {
-          logWarn('stash-show', 'Repo not found');
-          this.post({ type: 'STASH_SHOW_RESULT', requestId: msg.requestId, diff: '', error: vscode.l10n.t('Repo not found') });
-          return;
-        }
-        try {
-          const diff = await repo.stashShow(msg.stashRef, msg.filePath);
-          this.post({ type: 'STASH_SHOW_RESULT', requestId: msg.requestId, diff });
-        } catch (e: unknown) {
-          logError('stash-show', formatGitError(e), getRawErrorDetail(e));
-          this.post({ type: 'STASH_SHOW_RESULT', requestId: msg.requestId, diff: '', error: formatGitError(e) });
-        }
-        break;
-      }
-
-      case 'STASH_APPLY': {
-        const repo = this.manager.getRepo(msg.repoId);
-        if (!repo) {
-          logWarn('stash-apply', 'Repo not found');
-          this.post({ type: 'STASH_OP_RESULT', requestId: msg.requestId, repoId: msg.repoId, op: 'apply', ok: false, error: vscode.l10n.t('Repo not found') });
-          return;
-        }
-        try {
-          await repo.stashApply(msg.stashRef);
-          const status = await this.manager.getAllStatusesFresh();
-          this.post({ type: 'COMMIT_STATUS_UPDATE', repos: this.manager.getRepoMetas(), status });
-          this.post({ type: 'STASH_OP_RESULT', requestId: msg.requestId, repoId: msg.repoId, op: 'apply', ok: true });
-          logInfo('stash-apply', `Applied stash in ${msg.repoId}`);
-        } catch (e: unknown) {
-          logError('stash-apply', formatGitError(e), getRawErrorDetail(e));
-          this.post({ type: 'STASH_OP_RESULT', requestId: msg.requestId, repoId: msg.repoId, op: 'apply', ok: false, error: formatGitError(e) });
-        }
-        break;
-      }
-
-      case 'STASH_POP': {
-        const repo = this.manager.getRepo(msg.repoId);
-        if (!repo) {
-          logWarn('stash-pop', 'Repo not found');
-          this.post({ type: 'STASH_OP_RESULT', requestId: msg.requestId, repoId: msg.repoId, op: 'pop', ok: false, error: vscode.l10n.t('Repo not found') });
-          return;
-        }
-        try {
-          await repo.stashPop(msg.stashRef);
-          const status = await this.manager.getAllStatusesFresh();
-          this.post({ type: 'COMMIT_STATUS_UPDATE', repos: this.manager.getRepoMetas(), status });
-          this.post({ type: 'STASH_OP_RESULT', requestId: msg.requestId, repoId: msg.repoId, op: 'pop', ok: true });
-          logInfo('stash-pop', `Popped stash in ${msg.repoId}`);
-        } catch (e: unknown) {
-          logError('stash-pop', formatGitError(e), getRawErrorDetail(e));
-          this.post({ type: 'STASH_OP_RESULT', requestId: msg.requestId, repoId: msg.repoId, op: 'pop', ok: false, error: formatGitError(e) });
-        }
-        break;
-      }
-
-      case 'STASH_DROP': {
-        const repo = this.manager.getRepo(msg.repoId);
-        if (!repo) {
-          logWarn('stash-drop', 'Repo not found');
-          this.post({ type: 'STASH_OP_RESULT', requestId: msg.requestId, repoId: msg.repoId, op: 'drop', ok: false, error: vscode.l10n.t('Repo not found') });
-          return;
-        }
-        const drop = vscode.l10n.t('Drop');
-        const confirmDrop = await confirmAction('dropStashesAndShelves', 
-          vscode.l10n.t('Drop this stash? This cannot be undone.'),
-          { modal: true }, drop
-        );
-        if (confirmDrop !== drop) {
-          this.post({ type: 'STASH_OP_RESULT', requestId: msg.requestId, repoId: msg.repoId, op: 'drop', ok: false, error: 'Cancelled' });
-          return;
-        }
-        try {
-          await repo.stashDrop(msg.stashRef);
-          this.post({ type: 'STASH_OP_RESULT', requestId: msg.requestId, repoId: msg.repoId, op: 'drop', ok: true });
-        } catch (e: unknown) {
-          logError('stash-drop', formatGitError(e), getRawErrorDetail(e));
-          this.post({ type: 'STASH_OP_RESULT', requestId: msg.requestId, repoId: msg.repoId, op: 'drop', ok: false, error: formatGitError(e) });
-        }
-        break;
-      }
-
-      case 'STASH_RENAME': {
-        const repo = this.manager.getRepo(msg.repoId);
-        if (!repo) { logWarn('stash-rename', 'Repo not found'); this.post({ type: 'STASH_OP_RESULT', requestId: msg.requestId, repoId: msg.repoId, op: 'drop', ok: false, error: vscode.l10n.t('Repo not found') }); return; }
-        const newMessage = await vscode.window.showInputBox({
-          title: vscode.l10n.t('Rename Stash'),
-          prompt: vscode.l10n.t('Enter a new description for the stash'),
-          value: msg.currentMessage,
-        });
-        if (!newMessage || newMessage === msg.currentMessage) { this.post({ type: 'STASH_OP_RESULT', requestId: msg.requestId, repoId: msg.repoId, op: 'drop', ok: false, error: 'Cancelled' }); return; }
-        try {
-          await repo.stashRename(msg.stashRef, newMessage);
-          this.post({ type: 'STASH_OP_RESULT', requestId: msg.requestId, repoId: msg.repoId, op: 'drop', ok: true });
-        } catch (e: unknown) {
-          logError('stash-rename', formatGitError(e), getRawErrorDetail(e));
-          this.post({ type: 'STASH_OP_RESULT', requestId: msg.requestId, repoId: msg.repoId, op: 'drop', ok: false, error: formatGitError(e) });
-        }
-        break;
-      }
-
-      case 'PUSH_GET_UNPUSHED': {
-        const repo = this.manager.getRepo(msg.repoId);
-        if (!repo) {
-          logWarn('unpushed', 'Repo not found');
-          this.post({ type: 'PUSH_UNPUSHED_RESULT', requestId: msg.requestId, repoId: msg.repoId, commits: [], error: vscode.l10n.t('Repo not found') });
-          return;
-        }
-        try {
-          const commits = await repo.getUnpushedCommits();
-          this.post({ type: 'PUSH_UNPUSHED_RESULT', requestId: msg.requestId, repoId: msg.repoId, commits });
-        } catch (e: unknown) {
-          logError('unpushed', formatGitError(e), getRawErrorDetail(e));
-          this.post({ type: 'PUSH_UNPUSHED_RESULT', requestId: msg.requestId, repoId: msg.repoId, commits: [], error: formatGitError(e) });
-        }
-        break;
-      }
-
-      case 'STASH_PUSH': {
-        const repo = this.manager.getRepo(msg.repoId);
-        if (!repo) {
-          logWarn('stash-push', 'Repo not found');
-          this.post({ type: 'STASH_OP_RESULT', requestId: msg.requestId, repoId: msg.repoId, op: 'push', ok: false, error: vscode.l10n.t('Repo not found') });
-          return;
-        }
-        try {
-          await repo.stashPush(msg.message, msg.paths);
-          const status = await this.manager.getAllStatusesFresh();
-          this.post({ type: 'COMMIT_STATUS_UPDATE', repos: this.manager.getRepoMetas(), status });
-          this.post({ type: 'STASH_OP_RESULT', requestId: msg.requestId, repoId: msg.repoId, op: 'push', ok: true });
-          logInfo('stash-push', `Stashed changes in ${msg.repoId}`);
-        } catch (e: unknown) {
-          logError('stash-push', formatGitError(e), getRawErrorDetail(e));
-          this.post({ type: 'STASH_OP_RESULT', requestId: msg.requestId, repoId: msg.repoId, op: 'push', ok: false, error: formatGitError(e) });
-        }
-        break;
-      }
-
       case 'PUSH_SQUASH_COMMITS': {
         const repo = this.manager.getRepo(msg.repoId);
         if (!repo) { logWarn('squash', 'Repo not found'); this.post({ type: 'PUSH_SQUASH_RESULT', requestId: msg.requestId, ok: false, error: vscode.l10n.t('Repo not found') }); return; }
@@ -2566,34 +2372,6 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
         this.post({ type: 'COMMIT_STATUS_UPDATE', repos: this.manager.getRepoMetas(), status: shelveStatus });
         this.postChangelistsUpdate(shelveStatus);
         this.post({ type: 'SHELVE_OP_RESULT', requestId: msg.requestId, repoId: [...filesByRepo.keys()][0], op: 'push', ok: true });
-        break;
-      }
-
-      case 'CHANGELISTS_STASH': {
-        const clSvcStash = this.getOrCreateChangelistService();
-        if (!clSvcStash) break;
-        const clForStash = clSvcStash.getAll().find(c => c.id === msg.changelistId);
-        if (!clForStash) break;
-        const stashName = await vscode.window.showInputBox({
-          title: vscode.l10n.t('Stash "{0}"', clForStash.name),
-          value: clForStash.name,
-          placeHolder: vscode.l10n.t('Stash message…'),
-          validateInput: v => v.trim() ? undefined : vscode.l10n.t('Message cannot be empty'),
-        });
-        if (!stashName) break;
-        for (const [repoId, paths] of Object.entries(clForStash.fileAssignments)) {
-          if (paths.length === 0) continue;
-          const repo = this.manager.getRepo(repoId);
-          if (!repo) continue;
-          try {
-            await repo.stashPush(stashName.trim(), paths);
-          } catch (e: unknown) {
-            showGitError(`changelist-stash:${repoId}`, e);
-          }
-        }
-        const stashStatus = await this.manager.getAllStatusesFresh();
-        this.post({ type: 'COMMIT_STATUS_UPDATE', repos: this.manager.getRepoMetas(), status: stashStatus });
-        this.postChangelistsUpdate(stashStatus);
         break;
       }
 

@@ -112,19 +112,6 @@ export interface ShelveEntry {
   changelistAssignments?: Array<{ path: string; changelistId: string; changelistName: string }>;
 }
 
-// ─── Stash (native git stash) ────────────────────────────────────────────────
-
-export interface StashEntry {
-  ref: string;         // e.g. "stash@{0}"
-  hash: string;        // full hash of the stash commit
-  index: number;       // 0, 1, 2...
-  message: string;     // description
-  date: string;        // ISO date
-  branch: string;      // branch name
-  parentHash: string;  // full hash of the commit the stash was created on (stash^1)
-  files: Array<{ path: string; status: string; added?: number; removed?: number }>;
-}
-
 // ─── Push (unpushed commits) ─────────────────────────────────────────────────
 
 export interface UnpushedCommit {
@@ -141,7 +128,7 @@ export interface UnpushedCommit {
 
 // ─── Commit Panel: Host → WebView ────────────────────────────────────────────
 
-export type CommitPanelTabId = 'changes' | 'shelf' | 'stash' | 'worktree' | 'pullrequests' | 'issues' | 'push';
+export type CommitPanelTabId = 'changes' | 'shelf' | 'worktree' | 'pullrequests' | 'issues' | 'push';
 
 /** How the Commit Panel lays out its tabs — the `gitcharm.commitPanel.*` settings, resolved by the host. */
 export interface CommitPanelConfig {
@@ -160,7 +147,7 @@ export interface CommitPanelConfig {
 }
 
 export type HostToCommitMsg =
-  | { type: 'COMMIT_STATUS_UPDATE'; repos: RepoMeta[]; status: WorkspaceStatus; iconTheme?: IconThemeData; defaultCommitAction?: CommitAction; defaultSaveAction?: 'stash' | 'shelve'; hasWorkspaceFolder?: boolean; activeProfile?: { name: string; gitName: string; gitEmail: string; builtIn?: 'local' | 'global' }; panelConfig?: CommitPanelConfig }
+  | { type: 'COMMIT_STATUS_UPDATE'; repos: RepoMeta[]; status: WorkspaceStatus; iconTheme?: IconThemeData; defaultCommitAction?: CommitAction; hasWorkspaceFolder?: boolean; activeProfile?: { name: string; gitName: string; gitEmail: string; builtIn?: 'local' | 'global' }; panelConfig?: CommitPanelConfig }
   | { type: 'COMMIT_PANEL_CONFIG'; config: CommitPanelConfig }
   | { type: 'COMMIT_PERSISTED_MESSAGE_RESULT'; message: string }
   | { type: 'COMMIT_DIFF_RESULT'; requestId: string; diff: FileDiff | null; error?: string }
@@ -172,9 +159,6 @@ export type HostToCommitMsg =
   | { type: 'SHELVE_LIST_RESULT'; requestId: string; repoId: string; shelves: ShelveEntry[]; error?: string }
   | { type: 'SHELVE_DIFF_RESULT'; requestId: string; repoId: string; shelveId: string; filePath: string; diff: string; error?: string }
   | { type: 'SHELVE_OP_RESULT'; requestId: string; repoId: string; op: 'push' | 'apply' | 'drop'; ok: boolean; error?: string; hasConflicts?: boolean; conflictFiles?: string[] }
-  | { type: 'STASH_LIST_RESULT'; requestId: string; repoId: string; stashes: StashEntry[]; error?: string }
-  | { type: 'STASH_SHOW_RESULT'; requestId: string; diff: string; error?: string }
-  | { type: 'STASH_OP_RESULT'; requestId: string; repoId: string; op: 'apply' | 'pop' | 'drop' | 'push'; ok: boolean; error?: string }
   | { type: 'PUSH_UNPUSHED_RESULT'; requestId: string; repoId: string; commits: UnpushedCommit[]; error?: string }
   | { type: 'PUSH_SQUASH_RESULT'; requestId: string; ok: boolean; error?: string }
   | { type: 'PUSH_DROP_RESULT'; requestId: string; ok: boolean; error?: string }
@@ -227,10 +211,10 @@ export type CommitToHostMsg =
   | { type: 'COMMIT_UNSTAGE_FILES'; requestId: string; repoId: string; paths: string[] }
   | { type: 'COMMIT_STAGE_ALL'; requestId: string; repoId: string }
   | { type: 'COMMIT_UNSTAGE_ALL'; requestId: string; repoId: string }
-  | { type: 'COMMIT_DO_COMMIT'; requestId: string; repoId: string; message: string; amend: boolean }
-  | { type: 'COMMIT_DO_COMMIT_PUSH'; requestId: string; repoId: string; message: string; amend: boolean }
-  /** `openPullRequest` (with `andPush`, one repo): the New Pull Request form opens on the pushed branch. */
-  | { type: 'COMMIT_DO_COMMIT_MULTI'; requestId: string; repos: Array<{ repoId: string; message: string; amend: boolean; filesToStage: string[]; filesToUnstage: string[] }>; andPush: boolean; openPullRequest?: boolean }
+  | { type: 'COMMIT_DO_COMMIT'; requestId: string; repoId: string; message: string; amend: boolean; runHooks?: boolean }
+  | { type: 'COMMIT_DO_COMMIT_PUSH'; requestId: string; repoId: string; message: string; amend: boolean; runHooks?: boolean }
+  /** `openPullRequest` (with `andPush`, one repo): the New Pull Request form opens on the pushed branch. `runHooks` false skips Git hooks. */
+  | { type: 'COMMIT_DO_COMMIT_MULTI'; requestId: string; repos: Array<{ repoId: string; message: string; amend: boolean; filesToStage: string[]; filesToUnstage: string[] }>; andPush: boolean; openPullRequest?: boolean; runHooks?: boolean }
   | { type: 'COMMIT_REBASE_ACTION'; requestId: string; repoId: string; action: 'continue' | 'skip' | 'abort' }
   | { type: 'COMMIT_PULL_ALL' }
   // rebase: omitted, the user picks merge or rebase, as in the branch menu's Pull…
@@ -261,14 +245,6 @@ export type CommitToHostMsg =
   | { type: 'SHELVE_RENAME'; requestId: string; repoId: string; shelveId: string; currentName: string }
   | { type: 'SHELVE_GET_FILE_DIFF'; requestId: string; repoId: string; shelveId: string; filePath: string }
   | { type: 'SHELVE_OPEN_FILE_DIFF'; repoId: string; shelveId: string; filePath: string }
-  | { type: 'STASH_LIST'; requestId: string; repoId: string }
-  | { type: 'STASH_PUSH'; requestId: string; repoId: string; message: string; paths?: string[] }
-  | { type: 'STASH_SHOW'; requestId: string; repoId: string; stashRef: string; filePath: string }
-  | { type: 'STASH_APPLY'; requestId: string; repoId: string; stashRef: string }
-  | { type: 'STASH_POP'; requestId: string; repoId: string; stashRef: string }
-  | { type: 'STASH_DROP'; requestId: string; repoId: string; stashRef: string }
-  | { type: 'STASH_RENAME'; requestId: string; repoId: string; stashRef: string; currentMessage: string }
-  | { type: 'STASH_OPEN_FILE_DIFF'; repoId: string; stashRef: string; filePath: string }
   | { type: 'PUSH_GET_UNPUSHED'; requestId: string; repoId: string }
   | { type: 'PUSH_SQUASH_COMMITS'; requestId: string; repoId: string; hashes: string[] }
   | { type: 'PUSH_DROP_COMMITS'; requestId: string; repoId: string; hashes: string[] }
@@ -288,7 +264,6 @@ export type CommitToHostMsg =
   | { type: 'CHANGELISTS_MOVE_FILES'; assignments: Array<{ repoId: string; path: string; changelistId: string }> }
   | { type: 'CHANGELISTS_MOVE_FILES_PROMPT'; files: Array<{ repoId: string; path: string }> }
   | { type: 'CHANGELISTS_SHELVE'; changelistId: string; requestId: string }
-  | { type: 'CHANGELISTS_STASH'; changelistId: string; requestId: string }
   | ({ type: 'COMMIT_SET_VIEW_SORT_SETTINGS' } & Partial<ViewAndSortUserPrefs>)
   | { type: 'SUBMODULE_INIT'; requestId: string; parentRepoId: string; submodulePath: string }
   | { type: 'SUBMODULE_DEINIT'; requestId: string; parentRepoId: string; submodulePath: string; force?: boolean }
@@ -410,7 +385,6 @@ export type HostToLogMsg =
   | { type: 'LOG_FILTER_BY_REPO'; repoId: string | null; branch?: string | null }
   /** Show the log for one file (`follow`) or directory inside a repository. */
   | { type: 'LOG_SHOW_PATH_HISTORY'; repoId: string; path: string; follow: boolean }
-  | { type: 'LOG_STASHES_BATCH'; stashCommits: CommitNode[]; queriedRepoIds: string[] }
   /** Uncommitted changes of every repo in the log, replacing the previous report. Empty when the setting is off. */
   | { type: 'LOG_WORKING_TREE_STATUS'; repos: LogWorkingTreeStatus[] }
   | { type: 'LOG_UNDOCKED_CONFIG'; showCommit: boolean }
@@ -491,9 +465,6 @@ export type LogToHostMsg =
   | { type: 'LOG_DIFF_WITH_WORKING_TREE'; label: string; refs: { repoId: string; ref: string }[] }
   | { type: 'LOG_SHOW_IN_COMMIT_PANEL' }
   | { type: 'LOG_OPEN_MAX_COMMITS_SETTING' }
-  | { type: 'LOG_STASH_POP'; requestId: string; repoId: string; stashRef: string }
-  | { type: 'LOG_STASH_APPLY'; requestId: string; repoId: string; stashRef: string }
-  | { type: 'LOG_STASH_DROP'; requestId: string; repoId: string; stashRef: string }
   | { type: 'LOG_FILTERS_ACTIVE'; active: boolean }
   | { type: 'LOG_COMPARE_ACTIVE'; active: boolean }
   | { type: 'LOG_VIEW_LOCATION'; location: LogViewLocation }

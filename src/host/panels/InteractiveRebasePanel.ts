@@ -156,10 +156,10 @@ export class InteractiveRebasePanel {
 
     let autostash = false;
     if (await this.repo.hasTrackedChanges()) {
-      const action = vscode.l10n.t('Stash and Rebase');
+      const action = vscode.l10n.t('Set aside and Rebase');
       const pick = await vscode.window.showWarningMessage(
         vscode.l10n.t('{0} has uncommitted changes.', repoName),
-        { modal: true, detail: vscode.l10n.t('They are stashed before the rebase and restored after it.') },
+        { modal: true, detail: vscode.l10n.t('Uncommitted changes are set aside until the rebase finishes, then restored.') },
         action);
       if (pick !== action) return;
       autostash = true;

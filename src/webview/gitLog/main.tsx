@@ -9,7 +9,6 @@ import { CommitDetail } from './components/CommitDetail';
 import { CommitFiltersBar, RepoTabs, compareLabels } from './components/CommitFiltersBar';
 import { assignLanes } from './utils/graphLayout';
 import { insertWorkingTreeRows, workingTreeRow } from './utils/workingTree';
-import { mergeCommitLists } from '../../host/utils/mergeCommitLists';
 import type { GraphLayout } from './utils/graphLayout';
 import { ResizeHandle } from '../shared/ResizeHandle';
 import { useResize } from '../shared/useResize';
@@ -222,9 +221,6 @@ function App() {
         case 'LOG_SHOW_PATH_HISTORY':
           showHistoryRef.current(msg.repoId, msg.path, msg.follow);
           break;
-        case 'LOG_STASHES_BATCH':
-          store.setStashes(msg.stashCommits, msg.queriedRepoIds);
-          break;
         case 'LOG_WORKING_TREE_STATUS':
           store.setWorkingTree(msg.repos);
           break;
@@ -336,11 +332,6 @@ function App() {
       commitFileScopeRef.current = { path, follow: pathFollow };
       useLogStore.getState().setCommitFiles(matched);
     };
-    // Stash entries already carry their file list — no network request needed
-    if (selectedCommit.isStash) {
-      apply(selectedCommit.stashFiles ?? []);
-      return;
-    }
     // So does the working-tree row: its files come with every status update
     if (selectedCommit.isWorkingTree) {
       apply(useLogStore.getState().workingTree[selectedCommit.repoId] ?? []);
@@ -462,20 +453,7 @@ function App() {
     return map;
   }, [store.branches]);
 
-  // Merge stashes into the commit list, filtering by branch if a branch filter is active
-  const commitsWithStashes = useMemo(() => {
-    // Stashes loaded before compare mode was turned on stay in the store; don't show them
-    if (store.commitFilters.compare || store.commitFilters.path) return store.commits;
-    const branchFilter = store.commitFilters.branch;
-    const visibleStashes = branchFilter
-      ? store.stashes.filter(s => s.stashBranch === branchFilter)
-      : store.stashes;
-    if (visibleStashes.length === 0) return store.commits;
-    // Stashes are unrelated to one another, so sorting them alone is safe; the commits keep
-    // git's topological order, which the graph layout depends on.
-    const stashesNewestFirst = [...visibleStashes].sort((a, b) => new Date(b.committerDate).getTime() - new Date(a.committerDate).getTime());
-    return mergeCommitLists([store.commits, stashesNewestFirst]);
-  }, [store.commits, store.stashes, store.commitFilters.branch, store.commitFilters.compare, store.commitFilters.path]);
+  const commitsWithStashes = store.commits;
 
   // One "Uncommitted Changes" row per repo with changes, on top of its HEAD. It stands for
   // the checked-out branch's next commit, so views that don't show that branch as it is

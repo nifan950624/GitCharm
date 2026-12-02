@@ -19,7 +19,7 @@ export interface CommitState {
   seenFiles: Record<string, Set<string>>;
   // collapsed state for repo headers and tree dirs (key = repoId or dirPath)
   collapsedKeys: Set<string>;
-  // Repo sections that start collapsed (Shelf, Stash, Push) and the user opened. Apart from
+  // Repo sections that start collapsed (Shelf, Sync) and the user opened. Apart from
   // collapsedKeys, whose expandAll/collapseAll belong to the Changes tree.
   expandedSections: Set<string>;
   selectedFile: { repoId: string; path: string } | null;
@@ -34,11 +34,10 @@ export interface CommitState {
   changelists: ChangelistData[];
   changesViewMode: 'simplified' | 'changelists' | 'vscode';
   defaultCommitAction: CommitAction;
-  defaultSaveAction: 'stash' | 'shelve';
   hasWorkspaceFolder: boolean;
   activeProfile?: { name: string; gitName: string; gitEmail: string; builtIn?: 'local' | 'global' };
 
-  setStatus: (repos: RepoMeta[], status: WorkspaceStatus, iconTheme?: IconThemeData | null, defaultCommitAction?: CommitAction, defaultSaveAction?: 'stash' | 'shelve', hasWorkspaceFolder?: boolean, activeProfile?: { name: string; gitName: string; gitEmail: string; builtIn?: 'local' | 'global' }) => void;
+  setStatus: (repos: RepoMeta[], status: WorkspaceStatus, iconTheme?: IconThemeData | null, defaultCommitAction?: CommitAction, hasWorkspaceFolder?: boolean, activeProfile?: { name: string; gitName: string; gitEmail: string; builtIn?: 'local' | 'global' }) => void;
   setRepoSelection: (repoId: string, selected: boolean) => void;
   isPushSelected: (repoId: string) => boolean;
   setPushSelection: (repoId: string, selected: boolean) => void;
@@ -117,11 +116,10 @@ export const useCommitStore = create<CommitState>((set, get) => ({
   changelists: [],
   changesViewMode: 'simplified',
   defaultCommitAction: 'commit',
-  defaultSaveAction: 'stash',
   hasWorkspaceFolder: true,
   activeProfile: undefined,
 
-  setStatus: (repoMetas, status, iconTheme, defaultCommitAction, defaultSaveAction, hasWorkspaceFolder, activeProfile) => {
+  setStatus: (repoMetas, status, iconTheme, defaultCommitAction, hasWorkspaceFolder, activeProfile) => {
     const prev = get().repoSelections;
     const prevFiles = get().fileSelections;
     const prevSeen = get().seenFiles;
@@ -179,7 +177,7 @@ export const useCommitStore = create<CommitState>((set, get) => ({
         }
       }
     }
-    set({ repoMetas, status, repoSelections, fileSelections, seenFiles, collapsedKeys, ...(iconTheme !== undefined ? { iconTheme } : {}), ...(defaultCommitAction !== undefined ? { defaultCommitAction } : {}), ...(defaultSaveAction !== undefined ? { defaultSaveAction } : {}), ...(hasWorkspaceFolder !== undefined ? { hasWorkspaceFolder } : {}), ...(activeProfile !== undefined ? { activeProfile } : {}) });
+    set({ repoMetas, status, repoSelections, fileSelections, seenFiles, collapsedKeys, ...(iconTheme !== undefined ? { iconTheme } : {}), ...(defaultCommitAction !== undefined ? { defaultCommitAction } : {}), ...(hasWorkspaceFolder !== undefined ? { hasWorkspaceFolder } : {}), ...(activeProfile !== undefined ? { activeProfile } : {}) });
   },
 
   setRepoSelection: (repoId, selected) =>

@@ -15,7 +15,7 @@ import type {
   RepoStatus,
   SubmoduleEntry,
 } from '../types/git';
-import type { CompareCounts, CompareRange, RangeFileEntry, RebaseCommit, RebasePlanEntry, StashEntry, UnpushedCommit } from '../types/messages';
+import type { CompareCounts, CompareRange, RangeFileEntry, RebaseCommit, RebasePlanEntry, UnpushedCommit } from '../types/messages';
 import { buildRebaseTodo, shQuote } from './rebaseTodo';
 import { planDrop, planSquash, readSquashGroups, type Rewrite, type SquashGroup } from './historyRewrite';
 import { compareRangeArgs, isSafeCompareRef } from './compareRange';
@@ -97,7 +97,7 @@ export class GitService {
 
   // ── Ref-keyed cache ───────────────────────────────────────────────────────
   //
-  // Branches, tags, stashes, unpushed/incoming commits and the log itself depend only on
+  // Branches, tags, unpushed/incoming commits and the log itself depend only on
   // the repo's refs (plus HEAD and the branch config), yet the Log Panel re-read all of them
   // for every repo on every page and refresh: ~15 git processes per repo, hundreds with a
   // few dozen submodules. They are kept here instead, valid while refsFingerprint() — one
@@ -1639,8 +1639,8 @@ export class GitService {
       .catch(() => this.git.checkout(['--', filePath]));
   }
 
-  async commit(message: string, amend: boolean, credentials?: { gitName: string; gitEmail: string }, log?: (s: string) => void): Promise<string> {
-    log?.(`GitService.commit — credentials=${JSON.stringify(credentials)} amend=${amend}`);
+  async commit(message: string, amend: boolean, credentials?: { gitName: string; gitEmail: string }, log?: (s: string) => void, noVerify = false): Promise<string> {
+    log?.(`GitService.commit — credentials=${JSON.stringify(credentials)} amend=${amend} noVerify=${noVerify}`);
     await guardProtectedBranch('commit', this.rootPath, await this.headBranchName());
     return this.changingRefs(async () => {
     const signoff = vscode.workspace.getConfiguration('gitcharm').get<boolean>('commitSignoff', false);
@@ -1648,7 +1648,9 @@ export class GitService {
       const flags = [
         '-c', `user.name=${credentials.gitName}`,
         '-c', `user.email=${credentials.gitEmail}`,
-        'commit', '-m', message,
+        'commit',
+        ...(noVerify ? ['--no-verify'] : []),
+        '-m', message,
         ...(amend ? ['--amend'] : []),
         ...(signoff ? ['--signoff'] : []),
       ];
@@ -1659,10 +1661,14 @@ export class GitService {
     log?.(`GitService.commit — no credentials, using vsRepo/simple-git`);
     const vsRepo = this.vsRepo();
     if (vsRepo) {
-      await vsRepo.commit(message, { amend, signoff });
+      await vsRepo.commit(message, { amend, signoff, noVerify });
       return '';
     }
-    const result = await this.git.commit(message, undefined, { ...(amend ? { '--amend': null } : {}), ...(signoff ? { '--signoff': null } : {}) });
+    const result = await this.git.commit(message, undefined, {
+      ...(amend ? { '--amend': null } : {}),
+      ...(signoff ? { '--signoff': null } : {}),
+      ...(noVerify ? { '--no-verify': null } : {}),
+    });
     return result.summary.changes.toString();
     });
   }
@@ -2794,161 +2800,25 @@ export class GitService {
     return messages;
   }
 
-  // ── Stash operations ──────────────────────────────────────────────────────
-
-  async stashList(): Promise<StashEntry[]> {
-    return this.cachedByRefs('stashes', () => this.readStashList());
-  }
-
-  private async readStashList(): Promise<StashEntry[]> {
-    const raw = await this.git.raw(['stash', 'list', '--format=%gd|%H|%ci|%gs']).catch(() => '');
-    if (!raw.trim()) return [];
-
-    const entries: StashEntry[] = [];
-    for (const line of raw.trim().split('\n')) {
-      if (!line.trim()) continue;
-      const parts = line.split('|');
-      if (parts.length < 4) continue;
-      const ref = parts[0].trim();         // stash@{N}
-      const hash = parts[1].trim();        // the stash commit
-      const date = parts[2].trim();        // ISO date
-      const subject = parts.slice(3).join('|').trim(); // "On branch: message" or "WIP on branch: message"
-
-      const indexMatch = ref.match(/stash@\{(\d+)\}/);
-      const index = indexMatch ? parseInt(indexMatch[1], 10) : 0;
-
-      // Parse branch from subject like "On main: ..." or "WIP on main: ..."
-      const branchMatch = subject.match(/^(?:WIP on|On) ([^:]+):/);
-      const branch = branchMatch ? branchMatch[1].trim() : '';
-      const message = branchMatch ? subject.slice(branchMatch[0].length).trim() : subject;
-
-      // Get files for this stash entry
-      const files: Array<{ path: string; status: string; added?: number; removed?: number }> = [];
-      try {
-        const stats = new Map<string, { added: number; removed: number }>();
-        const numstatRaw = await this.git.raw(['stash', 'show', '--numstat', ref]).catch(() => '');
-        for (const line of numstatRaw.trim().split('\n')) {
-          const parts = line.split('\t');
-          if (parts.length < 3) continue;
-          const added = parseInt(parts[0], 10);
-          const removed = parseInt(parts[1], 10);
-          const path = parts[2].trim();
-          if (path && !isNaN(added) && !isNaN(removed)) stats.set(path, { added, removed });
-        }
-
-        const fileRaw = await this.git.raw(['stash', 'show', '--name-status', ref]);
-        for (const fileLine of fileRaw.trim().split('\n')) {
-          if (!fileLine.trim()) continue;
-          const fileParts = fileLine.split('\t');
-          if (fileParts.length < 2) continue;
-          const statusLetter = fileParts[0].trim()[0];
-          const filePath = fileParts[fileParts.length - 1].trim();
-          const s = stats.get(filePath);
-          files.push({ path: filePath, status: statusLetter, added: s?.added, removed: s?.removed });
-        }
-      } catch { /* stash might have no files */ }
-
-      // Also include untracked files saved in stash^3 (created by `git stash -u`)
-      try {
-        const untrackedRaw = await this.git.raw(['ls-tree', '--name-only', `${ref}^3`]);
-        const trackedPaths = new Set(files.map(f => f.path));
-        for (const f of untrackedRaw.trim().split('\n')) {
-          const filePath = f.trim();
-          if (filePath && !trackedPaths.has(filePath)) {
-            files.push({ path: filePath, status: '?' });
-          }
-        }
-      } catch { /* stash^3 may not exist for tracked-only stashes */ }
-
-      let parentHash = '';
-      try {
-        parentHash = (await this.git.raw(['rev-parse', `${ref}^1`])).trim();
-      } catch { /* ignore */ }
-
-      entries.push({ ref, hash, index, message, date, branch, parentHash, files });
-    }
-    return entries;
-  }
-
-  async stashShow(stashRef: string, filePath: string): Promise<string> {
-    return this.git.raw(['stash', 'show', '-p', stashRef, '--', filePath]).catch(() => '');
-  }
-
-  async stashPush(message: string, paths?: string[]): Promise<void> {
-    if (!paths || paths.length === 0) {
-      await this.git.raw(['stash', 'push', '-u', '-m', message]);
-      return;
-    }
-
-    // git builds the stash commit tree from the current index, so staged files
-    // outside the pathspec (especially new 'A' files) appear in the stash even
-    // though they weren't requested. Fix: temporarily unstage them, stash, re-stage.
-    //
-    // Additionally, untracked files in the pathspec must be staged before stashing
-    // because `stash push -- <paths>` only works on tracked/staged files. We stage
-    // them temporarily and remove them from the index afterward.
-    const status = await this.git.status();
-    const pathSet = new Set(paths);
-
-    const addedOutside = status.files
-      .filter(f => f.index.trim() === 'A' && !pathSet.has(f.path))
-      .map(f => f.path);
-
-    const untrackedInside = status.files
-      .filter(f => f.index === '?' && f.working_dir === '?' && pathSet.has(f.path))
-      .map(f => f.path);
-
-    if (addedOutside.length > 0) {
-      await this.git.raw(['reset', 'HEAD', '--', ...addedOutside]).catch(() => {});
-    }
-    if (untrackedInside.length > 0) {
-      await this.git.add(untrackedInside).catch(() => {});
-    }
-
+  /**
+   * Moves uncommitted changes out of the way for one operation, then puts them back.
+   * Used when a checkout cannot run on a dirty tree and the changes must travel with the branch.
+   * The temporary git stash is popped before this returns, including when the operation fails.
+   */
+  async carryUncommittedChanges(run: () => Promise<void>): Promise<void> {
+    await this.git.raw(['stash', 'push', '-u', '-m', 'gitcharm-carry']);
+    let error: unknown;
     try {
-      await this.git.raw(['stash', 'push', '-m', message, '--', ...paths]);
-    } finally {
-      if (addedOutside.length > 0) {
-        await this.git.add(addedOutside).catch(() => {});
-      }
-      // If the stash succeeded the files are gone from the working tree — nothing to unstage.
-      // If it failed they are still present, so we remove them from the index to restore state.
-      if (untrackedInside.length > 0) {
-        await this.git.raw(['reset', 'HEAD', '--', ...untrackedInside]).catch(() => {});
-      }
+      await run();
+    } catch (e: unknown) {
+      error = e;
     }
-  }
-
-  async stashApply(stashRef: string): Promise<void> {
-    await this.git.raw(['stash', 'apply', stashRef]);
-  }
-
-  async stashPop(stashRef = 'stash@{0}'): Promise<void> {
-    // git stash pop always pops stash@{0}, so we apply then drop
-    await this.git.raw(['stash', 'apply', stashRef]);
-    await this.git.raw(['stash', 'drop', stashRef]);
-  }
-
-  async stashDrop(stashRef: string): Promise<void> {
-    await this.git.raw(['stash', 'drop', stashRef]);
-  }
-
-  async stashRename(stashRef: string, newMessage: string): Promise<void> {
-    const hash = (await this.git.raw(['rev-parse', stashRef])).trim();
-    await this.git.raw(['stash', 'drop', stashRef]);
-    await this.git.raw(['stash', 'store', '-m', newMessage, hash]);
-  }
-
-  async getStashFileContent(stashRef: string, filePath: string): Promise<string> {
     try {
-      return await this.git.show([`${stashRef}:${filePath}`]);
-    } catch {
-      try {
-        return await this.git.show([`${stashRef}^3:${filePath}`]);
-      } catch {
-        return '';
-      }
+      await this.git.raw(['stash', 'pop']);
+    } catch (popErr: unknown) {
+      if (!error) error = popErr;
     }
+    if (error) throw error;
   }
 
   // ── Unpushed commits ──────────────────────────────────────────────────────

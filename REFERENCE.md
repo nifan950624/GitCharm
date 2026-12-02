@@ -101,7 +101,6 @@ Every setting can also be changed from **GitCharm: Settings**, which groups them
 |:--|:--|:--|
 | `gitcharm.changesViewMode` | `simplified` | How changed files are shown: `simplified`, `changelists`, or `vscode`. Chosen on first install. |
 | `gitcharm.defaultCommitAction` | `commit` | Main action of the commit button: `commit`, `commitAndPush` or `commitPushAndOpenPullRequest` (commit, push, then open the New Pull Request form on the pushed branch). |
-| `gitcharm.defaultSaveAction` | `stash` | Main action of the Save button: `stash` or `shelve`. |
 | `gitcharm.commitSignoff` | `false` | Add a Signed-off-by line to every commit (`git commit --signoff`). |
 | `gitcharm.commitPanel.subjectMaxLength` | `0` | Warn when the commit message's first line is longer than this many characters (`0`: off). |
 | `gitcharm.commitPanel.keepCommitMessage` | `false` | Keep the commit message in the Commit Panel after committing, to reuse it for the next commit. |
@@ -124,7 +123,7 @@ Every setting can also be changed from **GitCharm: Settings**, which groups them
 |:--|:--|:--|
 | `gitcharm.protectedBranches` | `[]` | Branches GitCharm guards, e.g. `main` or `release/*` (`*` matches anything). Committing or pushing to one asks first; force-pushing to one is refused. |
 | `gitcharm.confirm.discardChanges` | `true` | Ask before discarding changes or deleting files and folders from the Commit Panel. |
-| `gitcharm.confirm.dropStashesAndShelves` | `true` | Ask before dropping a stash or deleting a shelf. |
+| `gitcharm.confirm.dropStashesAndShelves` | `true` | Ask before deleting a shelf. |
 | `gitcharm.confirm.commitOperations` | `true` | Ask before reverting, dropping or undoing commits. |
 | `gitcharm.confirm.deleteBranches` | `true` | Ask before deleting a branch. |
 
@@ -133,17 +132,15 @@ Every setting can also be changed from **GitCharm: Settings**, which groups them
 | Setting | Default | Description |
 |:--|:--|:--|
 | `gitcharm.commitPanel.showShelfTab` | `true` | Show the Shelf tab. |
-| `gitcharm.commitPanel.showStashTab` | `true` | Show the Stash tab. |
 | `gitcharm.commitPanel.showWorktreesTab` | `true` | Show the Worktrees tab. |
 | `gitcharm.commitPanel.showPullRequestsTab` | `true` | Show the Pull Requests tab. |
 | `gitcharm.commitPanel.showIssuesTab` | `true` | Show the Issues tab. |
 | `gitcharm.commitPanel.showSyncTab` | `true` | Show the Sync tab (commits to push and to pull). |
 | `gitcharm.commitPanel.tabOrder` | all tabs | The order of the tabs. Tabs left out of the list keep their place at the end; hidden tabs stay hidden. |
-| `gitcharm.commitPanel.defaultTab` | `changes` | The tab the Commit Panel opens on: `changes`, `shelf`, `stash`, `worktrees`, `issues`, `pullRequests`, `sync`, or `lastUsed`. A hidden tab falls back to the first one. |
+| `gitcharm.commitPanel.defaultTab` | `changes` | The tab the Commit Panel opens on: `changes`, `shelf`, `worktrees`, `issues`, `pullRequests`, `sync`, or `lastUsed`. A hidden tab falls back to the first one. |
 | `gitcharm.commitPanel.tabLabels` | `active` | Which tabs show their name next to the icon: `active`, `always` or `never`. When the tabs don't fit, only the active tab keeps its name, and the tabs that still don't fit move to a **More Tabs** (`⋯`) menu; in a very narrow panel the tabs become a dropdown. |
 | `gitcharm.commitPanel.showChangesBadge` | `true` | Show the number of changed files on the Changes tab. |
 | `gitcharm.commitPanel.showShelfBadge` | `false` | Show the number of shelved changes on the Shelf tab. |
-| `gitcharm.commitPanel.showStashBadge` | `false` | Show the number of stashes on the Stash tab. |
 | `gitcharm.commitPanel.showWorktreesBadge` | `false` | Show the number of linked worktrees on the Worktrees tab. |
 | `gitcharm.commitPanel.showSyncBadge` | `true` | Show the number of commits to push and to pull on the Sync tab. |
 | `gitcharm.commitPanel.showPullRequestsBadge` | `true` | Show the number of pull requests on the Pull Requests tab. |
@@ -160,7 +157,7 @@ Every setting can also be changed from **GitCharm: Settings**, which groups them
 | `gitcharm.gitLog.showAuthorAvatar` | `true` | Show the author's avatar in each commit row. |
 | `gitcharm.gitLog.showDate` | `true` | Show the commit date in each commit row. |
 | `gitcharm.gitLog.showHash` | `true` | Show the short commit hash in each commit row. |
-| `gitcharm.gitLog.showInlineBranches` | `true` | Show branch, tag and stash badges next to the commits they point to. |
+| `gitcharm.gitLog.showInlineBranches` | `true` | Show branch and tag badges next to the commits they point to. |
 | `gitcharm.gitLogDefaultLocation` | `panel` | Where `GitCharm: Focus Log Panel` opens the Log: `panel`, `editorTab`, or `newWindow`. Anything but `panel` also hides the Log view from the bottom panel. |
 | `gitcharm.gitLogDefaultLayout` | `logAndCommit` | What the Log shows outside the bottom panel: `logAndCommit` or `logOnly`. Ignored when the location is `panel`. |
 

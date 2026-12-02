@@ -4,6 +4,12 @@ All notable changes to GitCharm are documented in this file.
 
 ## Unreleased
 
+### ✨ New Features
+- The commit box has a **Git hooks** checkbox after Amend and History, on by default. Turn it off to commit without running Git hooks (`git commit --no-verify`). A narrow panel truncates the label instead of wrapping it
+
+### 🔧 Other
+- Stash is removed. Shelve is how changes are set aside: the Stash tab, stash actions and the stash settings (`showStashTab`, `showStashBadge`, `defaultSaveAction`, and `stash` in tab order and the default tab) are gone. Checking out or merging with uncommitted changes shelves them instead of leaving a git stash. A rebase still sets uncommitted changes aside and restores them when it finishes. Stashes already in a repository stay in Git and can be used from the terminal; GitCharm no longer lists them
+
 ## v0.10.2
 
 ### 🐛 Bug Fixes

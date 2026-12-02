@@ -68,11 +68,11 @@ export function getCategories(): CategoryDef[] {
       label: l10n.t('Commit Panel'),
       description: l10n.t('How the Commit Panel lists your changes, what its main buttons do, and which tabs it shows.'),
       keys: [
-        'changesViewMode', 'defaultCommitAction', 'defaultSaveAction', 'openCommitPanelOnConflictResolved',
+        'changesViewMode', 'defaultCommitAction', 'openCommitPanelOnConflictResolved',
         'commitSignoff', 'commitPanel.subjectMaxLength', 'commitPanel.keepCommitMessage',
-        'commitPanel.showShelfTab', 'commitPanel.showStashTab', 'commitPanel.showWorktreesTab', 'commitPanel.showPullRequestsTab', 'commitPanel.showIssuesTab',
+        'commitPanel.showShelfTab', 'commitPanel.showWorktreesTab', 'commitPanel.showPullRequestsTab', 'commitPanel.showIssuesTab',
         'commitPanel.showSyncTab', 'commitPanel.tabOrder', 'commitPanel.defaultTab', 'commitPanel.tabLabels',
-        'commitPanel.showChangesBadge', 'commitPanel.showShelfBadge', 'commitPanel.showStashBadge', 'commitPanel.showWorktreesBadge',
+        'commitPanel.showChangesBadge', 'commitPanel.showShelfBadge', 'commitPanel.showWorktreesBadge',
         'commitPanel.showPullRequestsBadge', 'commitPanel.showIssuesBadge', 'commitPanel.showSyncBadge', 'commitPanel.showActivityBarBadge',
       ],
     },
@@ -123,7 +123,6 @@ export function settingLabel(key: string): string {
   switch (key) {
     case 'changesViewMode': return l10n.t('Changes view');
     case 'defaultCommitAction': return l10n.t('Default commit action');
-    case 'defaultSaveAction': return l10n.t('Default save action');
     case 'promptAddUntrackedToGit': return l10n.t('Ask to add new files to Git');
     case 'openCommitPanelOnConflictResolved': return l10n.t('Open the Commit Panel when conflicts are resolved');
     case 'branchNameModels': return l10n.t('Branch name prefixes');
@@ -139,7 +138,6 @@ export function settingLabel(key: string): string {
     case 'graphMaxCommits': return l10n.t('Maximum commits');
     case 'showUncommittedChangesInLog': return l10n.t('Show uncommitted changes');
     case 'commitPanel.showShelfTab': return l10n.t('Show Shelf tab');
-    case 'commitPanel.showStashTab': return l10n.t('Show Stash tab');
     case 'commitPanel.showWorktreesTab': return l10n.t('Show Worktrees tab');
     case 'commitPanel.showPullRequestsTab': return l10n.t('Show Pull Requests tab');
     case 'commitPanel.showIssuesTab': return l10n.t('Show Issues tab');
@@ -150,7 +148,7 @@ export function settingLabel(key: string): string {
     case 'commitPanel.keepCommitMessage': return l10n.t('Keep commit message');
     case 'protectedBranches': return l10n.t('Protected branches');
     case 'confirm.discardChanges': return l10n.t('Confirm discarding changes');
-    case 'confirm.dropStashesAndShelves': return l10n.t('Confirm dropping stashes and shelves');
+    case 'confirm.dropStashesAndShelves': return l10n.t('Confirm deleting shelves');
     case 'confirm.commitOperations': return l10n.t('Confirm reverting, dropping and undoing commits');
     case 'confirm.deleteBranches': return l10n.t('Confirm deleting branches');
     case 'autoFetchInterval': return l10n.t('Periodic fetch (minutes)');
@@ -166,7 +164,6 @@ export function settingLabel(key: string): string {
     case 'commitPanel.showChangesBadge': return l10n.t('Changes badge');
     case 'commitPanel.showSyncBadge': return l10n.t('Sync badge');
     case 'commitPanel.showShelfBadge': return l10n.t('Shelf badge');
-    case 'commitPanel.showStashBadge': return l10n.t('Stash badge');
     case 'commitPanel.showWorktreesBadge': return l10n.t('Worktrees badge');
     case 'commitPanel.showPullRequestsBadge': return l10n.t('Pull Requests badge');
     case 'commitPanel.showIssuesBadge': return l10n.t('Issues badge');
@@ -209,11 +206,8 @@ export function enumLabel(key: string, value: string): string {
     case 'defaultCommitAction=commit': return 'Commit';
     case 'defaultCommitAction=commitAndPush': return 'Commit and Push';
     case 'defaultCommitAction=commitPushAndOpenPullRequest': return 'Commit, Push and Open PR';
-    case 'defaultSaveAction=stash': return 'Stash';
-    case 'defaultSaveAction=shelve': return 'Shelve';
     case 'commitPanel.defaultTab=changes': return l10n.t({ message: 'Changes', comment: ['Tab title: list of changed files'] });
     case 'commitPanel.defaultTab=shelf': return l10n.t('Shelf');
-    case 'commitPanel.defaultTab=stash': return l10n.t({ message: 'Stash', comment: ['Tab title: list of git stashes'] });
     case 'commitPanel.defaultTab=worktrees': return l10n.t('Worktrees');
     case 'commitPanel.defaultTab=pullRequests': return l10n.t('Pull Requests');
     case 'commitPanel.defaultTab=issues': return l10n.t('Issues');

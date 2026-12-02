@@ -15,7 +15,7 @@
   <img alt="License" src="https://img.shields.io/badge/License-GPL--3.0-red">
 </p>
 
-GitCharm brings a JetBrains-style Git experience to VS Code: a focused Commit Panel, a Log Panel with graph, interactive rebase, shelves and stashes, and pull requests and issues for every major forge — across every repository and submodule in your workspace.
+GitCharm brings a JetBrains-style Git experience to VS Code: a focused Commit Panel, a Log Panel with graph, interactive rebase, shelves, and pull requests and issues for every major forge — across every repository and submodule in your workspace.
 
 This repository was migrated from [RioNoir/GitCharm](https://github.com/RioNoir/GitCharm) and is maintained here as a separate fork. The upstream project stays at that address.
 
@@ -36,7 +36,7 @@ This repository was migrated from [RioNoir/GitCharm](https://github.com/RioNoir/
   | **Changelists** | PhpStorm-style named changelists; drag files between them |
   | **VS Code** | Native-style Staged Changes / Changes with inline stage/unstage |
 
-- Tabs for **Sync** (commits to push and pull, with badges), **Shelf**, **Stash**, **Worktrees**, **Pull Requests** and **Issues** — each one can be hidden or reordered.
+- Tabs for **Sync** (commits to push and pull, with badges), **Shelf**, **Worktrees**, **Pull Requests** and **Issues** — each one can be hidden or reordered.
 
 <img src="media/screenshots/view_mode.png" alt="GitCharm view modes">
 
@@ -57,7 +57,7 @@ This repository was migrated from [RioNoir/GitCharm](https://github.com/RioNoir/
 
 An IntelliJ-style editor: **pick**, **reword**, **edit**, **squash**, **fixup** or **drop** commits (also with the P/R/E/S/F/D keys), reorder them by drag and drop or Alt+Up/Down, and write new messages before the rebase even starts — so git only stops for **Edit** and on conflicts.
 
-Start it from a commit in the Log, from a branch in the sidebar, or with **GitCharm: Interactive Rebase…**. Pushed commits are pointed out before you start, and uncommitted changes can be stashed and restored around the rebase. With `git config --global sequence.editor "code --wait"`, a `git rebase -i` from the terminal opens the same editor.
+Start it from a commit in the Log, from a branch in the sidebar, or with **GitCharm: Interactive Rebase…**. Pushed commits are pointed out before you start, and uncommitted changes can be set aside and restored around the rebase. With `git config --global sequence.editor "code --wait"`, a `git rebase -i` from the terminal opens the same editor.
 
 <img src="media/screenshots/interactive_rebase.png" alt="GitCharm interactive rebase">
 
@@ -84,7 +84,7 @@ Works with **GitHub, GitLab, Bitbucket Cloud, Gitea/Forgejo, Azure DevOps and Az
 
 ### 🧰 And More
 
-- **Shelve & Stash**: patch-based shelves with partial unshelve, native stashes shown right in the Log graph.
+- **Shelve**: patch-based shelves kept outside the repository, with partial unshelve.
 - **Worktrees**: create, open, lock, remove and prune them from their own tab.
 - **Git Menu** in the status bar: fetch, pull, push and sync every repository at once, plus branches, tags and remotes per repository.
 - **Git Profiles**: switch the identity (`user.name` / `user.email`) you commit with, per workspace.
@@ -93,7 +93,7 @@ Works with **GitHub, GitLab, Bitbucket Cloud, Gitea/Forgejo, Azure DevOps and Az
 - **Protected branches**: committing or pushing to them asks first, force pushing is refused.
 - **Orphaned branches**: get notified when a local branch has lost its remote one.
 
-<img src="media/screenshots/shelf_stash_push.png" alt="GitCharm shelf and stash">
+<img src="media/screenshots/shelf_stash_push.png" alt="GitCharm shelf">
 
 <img src="media/screenshots/git_annotations.png" alt="GitCharm annotations">
 
@@ -162,7 +162,6 @@ All settings are easiest to change from **GitCharm: Settings**. A selection of t
 |:--|:--|:--|
 | `gitcharm.changesViewMode` | `simplified` | How changes are shown: `simplified`, `changelists` or `vscode`. |
 | `gitcharm.defaultCommitAction` | `commit` | Main action of the commit button: `commit`, `commitAndPush` or `commitPushAndOpenPullRequest`. |
-| `gitcharm.defaultSaveAction` | `stash` | Main action of the Save button: `stash` or `shelve`. |
 | `gitcharm.pullMode` | `ask` | How GitCharm pulls: `ask`, `merge`, `rebase` or `ffOnly`. |
 | `gitcharm.fetchOnStartup` | `true` | Fetch all remotes when GitCharm starts. |
 | `gitcharm.autoFetchInterval` | `0` | Fetch every this many minutes while VS Code is focused (`0`: off). |

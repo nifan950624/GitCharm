@@ -168,7 +168,6 @@ const COMMIT_MESSAGE = 'Fix date formatting';
 const COMMIT_TABS: { id: string; icon: string; show?: string; badge?: string; count?: number; label(): string }[] = [
   { id: 'changes', icon: 'git-branch-changes', badge: 'commitPanel.showChangesBadge', label: () => '' },
   { id: 'shelf', icon: 'archive', show: 'commitPanel.showShelfTab', badge: 'commitPanel.showShelfBadge', count: 3, label: () => l10n.t('Shelf') },
-  { id: 'stash', icon: 'git-stash', show: 'commitPanel.showStashTab', badge: 'commitPanel.showStashBadge', count: 1, label: () => l10n.t({ message: 'Stash', comment: ['Tab title: list of git stashes'] }) },
   { id: 'worktrees', icon: 'worktree', show: 'commitPanel.showWorktreesTab', badge: 'commitPanel.showWorktreesBadge', count: 2, label: () => l10n.t('Worktrees') },
   { id: 'issues', icon: 'issues', show: 'commitPanel.showIssuesTab', badge: 'commitPanel.showIssuesBadge', count: 7, label: () => l10n.t('Issues') },
   { id: 'pullRequests', icon: 'git-pull-request', show: 'commitPanel.showPullRequestsTab', badge: 'commitPanel.showPullRequestsBadge', count: 4, label: () => l10n.t('Pull Requests') },
@@ -208,7 +207,6 @@ function ChangesViewPreview({ get, repos }: PreviewProps) {
   const mode = get<string>('changesViewMode');
   const commitAction = get<string>('defaultCommitAction');
   const commitAndPush = commitAction === 'commitAndPush' || commitAction === 'commitPushAndOpenPullRequest';
-  const shelve = get<string>('defaultSaveAction') === 'shelve';
   const [front, back, third] = effectiveRepos(repos, get<Record<string, string>>('projectColors'), 3);
   const simplified = mode !== 'changelists' && mode !== 'vscode';
 
@@ -294,7 +292,6 @@ function ChangesViewPreview({ get, repos }: PreviewProps) {
           )}
         </div>
         <div className="pv-buttons">
-          <span className="pv-btn"><Codicon name={shelve ? 'archive' : 'git-stash'} style={{ fontSize: 11 }} />{shelve ? 'Shelve' : 'Stash'}<span className="pv-btn-split"><Codicon name="chevron-down" style={{ fontSize: 10 }} /></span></span>
           <span className={`pv-btn primary pv-grow${pressed ? ' pv-pressed' : ''}`}>
             <span className="pv-grow pv-center"><Codicon name={commitAction === 'commitPushAndOpenPullRequest' ? 'git-pull-request-create' : commitAndPush ? 'cloud-upload' : 'check'} style={{ fontSize: 11 }} /> {commitAction === 'commitPushAndOpenPullRequest' ? 'Commit, Push and Open PR' : commitAndPush ? 'Commit and Push' : 'Commit'}</span>
             <span className="pv-btn-split"><Codicon name="chevron-down" style={{ fontSize: 10 }} /></span>
