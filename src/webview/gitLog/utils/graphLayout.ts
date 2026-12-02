@@ -40,6 +40,12 @@ export interface GraphLayout {
   totalCols: number;
   /** Maps normalized branch/tag ref name → graph color, for badge color consistency. */
   refColors: Map<string, string>;
+  /**
+   * The commit array this layout was built from. The graph is applied a frame
+   * after that array changes, so a scroll can tell a fresh list from the rows
+   * still on screen.
+   */
+  source: CommitNode[];
 }
 
 /**
@@ -190,7 +196,7 @@ function colorForBranch(colourSlot: number, refName: string | null): string {
 export function assignLanes(commits: CommitNode[], _isFiltered = false): GraphLayout {
   // In filtered/search mode each result is an isolated node — strip all parent links so
   // the graph shows only dots with no connecting lines between unrelated results.
-  if (commits.length === 0) return { commits: [], segments: [], totalCols: 1, refColors: new Map() };
+  if (commits.length === 0) return { commits: [], segments: [], totalCols: 1, refColors: new Map(), source: commits };
 
   // Parents outside the loaded window are deliberately kept. They resolve to the null
   // vertex below, which holds the branch's column open and runs its line off the bottom
@@ -422,5 +428,5 @@ export function assignLanes(commits: CommitNode[], _isFiltered = false): GraphLa
     }
   }
 
-  return { commits: laidOut, segments, totalCols, refColors };
+  return { commits: laidOut, segments, totalCols, refColors, source: commits };
 }
