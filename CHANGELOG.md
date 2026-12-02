@@ -4,6 +4,12 @@ All notable changes to GitCharm are documented in this file.
 
 ## Unreleased
 
+## v0.10.2
+
+### 🐛 Bug Fixes
+- **Open in Log Panel** on a Git annotation scrolls to that commit and selects it. The jump no longer aims at a history list that is about to be replaced, and it waits while the Log Panel is still opening. Choosing it again when that commit is already selected keeps the selection
+- The same hover action is a button with the words only, without a history icon in the link. Chinese reads 日志面板中打开, and Traditional Chinese reads 記錄面板中開啟
+
 ## v0.10.1
 
 ### ✨ New Features
