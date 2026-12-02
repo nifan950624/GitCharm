@@ -26,6 +26,8 @@ import { CompareVennIcon } from './CompareVennIcon';
 
 interface Props {
   layout: GraphLayout;
+  /** The commit array currently on screen. Differs from `layout.source` for the frame before the graph is applied. */
+  sourceCommits: GraphLayout['source'];
   selectedHash: string | null;
   repoColors: Record<string, string>;
   repos: RepoMeta[];
@@ -195,7 +197,7 @@ const DRAG_SCROLL_STEP = 8;
 /** Identifies a row across repos — the same hash can show up in several. */
 const commitKey = (c: { hash: string; repoId: string }) => `${c.hash}:${c.repoId}`;
 
-export function CommitList({ layout, selectedHash, repoColors: _repoColors, repos, branches, activeRepoId, currentBranchByRepo, headHashByRepo, onSelect, onOpenHistoryFile, onMultiSelectionChange, onLoadMore, hasMore, storeHasMore, loading, backgroundLoading, scrollTarget, onScrollTargetHandled, activeProfile, emptyState, compareSideLabels, hideDate, columns = ALL_COLUMNS, commitLimitReached }: Props) {
+export function CommitList({ layout, sourceCommits, selectedHash, repoColors: _repoColors, repos, branches, activeRepoId, currentBranchByRepo, headHashByRepo, onSelect, onOpenHistoryFile, onMultiSelectionChange, onLoadMore, hasMore, storeHasMore, loading, backgroundLoading, scrollTarget, onScrollTargetHandled, activeProfile, emptyState, compareSideLabels, hideDate, columns = ALL_COLUMNS, commitLimitReached }: Props) {
   const { commits, segments, refColors } = layout;
   // Show History on one file. A plain click on the subject opens that file's diff.
   const fileHistory = useLogStore(s => !!s.commitFilters.path && s.commitFilters.pathFollow);
@@ -336,6 +338,8 @@ export function CommitList({ layout, selectedHash, repoColors: _repoColors, repo
   }, []);
 
   const [containerWidth, setContainerWidth] = useState<number>(9999);
+  // Retries a scroll-to-commit that ran while the panel still had no height.
+  const [containerHeight, setContainerHeight] = useState(0);
   const containerRoRef = useRef<ResizeObserver | null>(null);
 
   // The date column is as wide as the widest date the current format can produce, so dates
@@ -424,8 +428,11 @@ export function CommitList({ layout, selectedHash, repoColors: _repoColors, repo
     (parentRef as React.MutableRefObject<HTMLDivElement | null>).current = el;
     if (!el) return;
     setContainerWidth(el.clientWidth);
+    setContainerHeight(el.clientHeight);
     const ro = new ResizeObserver(entries => {
-      setContainerWidth(entries[0]?.contentRect.width ?? el.clientWidth);
+      const rect = entries[0]?.contentRect;
+      setContainerWidth(rect?.width ?? el.clientWidth);
+      setContainerHeight(rect?.height ?? el.clientHeight);
     });
     ro.observe(el);
     containerRoRef.current = ro;
@@ -497,24 +504,32 @@ export function CommitList({ layout, selectedHash, repoColors: _repoColors, repo
 
   useEffect(() => {
     if (!scrollTarget || showSkeleton) return;
+    // The graph is applied a frame after the store changes, and a reload keeps the
+    // previous rows up until the replacement arrives. Scrolling either of those lists
+    // lands on a position the next layout throws away, and clearing the target then
+    // means the commit that shows up afterwards is never focused.
+    if (layout.source !== sourceCommits || loading) return;
     const idx = commits.findIndex(c => c.hash === scrollTarget.hash && c.repoId === scrollTarget.repoId);
     if (idx >= 0) {
-      // Centre the target row: exact arithmetic, since every row is ROW_HEIGHT.
       const el = parentRef.current;
-      const centreOffset = el ? -Math.max(0, (el.clientHeight - ROW_HEIGHT) / 2) : 0;
+      // The panel can still be opening: a zero-height scroller clamps every scroll to 0.
+      if (!el || el.clientHeight === 0) return;
+      // Centre the target row: exact arithmetic, since every row is ROW_HEIGHT.
+      const centreOffset = -Math.max(0, (el.clientHeight - ROW_HEIGHT) / 2);
       scrollToIndexExact(idx, centreOffset);
       setMultiSelectHashes(new Set());
-      onSelect(commits[idx]);
+      // onSelect toggles a row that is already selected; a programmatic jump must not.
+      if (`${commits[idx].hash}:${commits[idx].repoId}` !== selectedHash) onSelect(commits[idx]);
       onScrollTargetHandled?.();
       return;
     }
     // Commit not yet in the loaded list — keep fetching batches until found or exhausted.
-    if (hasMore && !loading) {
+    if (hasMore) {
       onLoadMore();
-    } else if (!hasMore && !loading) {
+    } else {
       onScrollTargetHandled?.();
     }
-  }, [scrollTarget, commits, hasMore, loading, showSkeleton, scrollToIndexExact]);
+  }, [scrollTarget, commits, hasMore, loading, showSkeleton, scrollToIndexExact, layout.source, sourceCommits, containerHeight, selectedHash, onSelect]);
 
   const anyExpanded = expandedRepos.size > 0;
   const labelColWidth = multiRepo ? (anyExpanded ? REPO_LABEL_WIDTH_EXPANDED + 6 : REPO_LABEL_WIDTH + 8) : 0;

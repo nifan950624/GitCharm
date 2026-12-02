@@ -573,6 +573,11 @@ export class FileAnnotationController implements vscode.Disposable {
   private buildHoverMessage(line: BlameLine, repoId: string): vscode.MarkdownString {
     const args = encodeURIComponent(JSON.stringify([line.hash, repoId]));
     const commandUri = `command:gitcharm.navigateToAnnotationCommit?${args}`;
+    const label = vscode.l10n.t('Open in Log Panel').replace(/[`\]]/g, '');
+    // Same chip as the editor's own commit hover: the label sits in a code span,
+    // so it is a button instead of an underlined sentence, and the title keeps
+    // the tooltip from showing the raw command URI.
+    const title = label.replace(/"/g, '');
 
     const md = new vscode.MarkdownString(
       `$(git-commit) \`${line.hash.slice(0, 8)}\`\n\n` +
@@ -580,7 +585,7 @@ export class FileAnnotationController implements vscode.Disposable {
       `$(account) **${escapeMarkdown(line.author)}** &nbsp;·&nbsp; $(calendar) ${formatDateFull(line.date)}\n\n` +
       `${escapeMarkdown(line.summary)}\n\n` +
       `---\n\n` +
-      `[$(history) ${vscode.l10n.t('Open in Log Panel')}](${commandUri})`
+      `[\`${label}\`](${commandUri} "${title}")`
     );
     md.isTrusted = true;
     md.supportThemeIcons = true;

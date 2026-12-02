@@ -799,6 +799,7 @@ function App() {
         <div style={commitColumn}>
           <CommitList
             layout={graphLayout}
+            sourceCommits={graphCommits}
             selectedHash={store.selectedCommit ? `${store.selectedCommit.hash}:${store.selectedCommit.repoId}` : null}
             repoColors={repoColors}
             repos={store.repos}

@@ -663,7 +663,7 @@
   "Create Profile": "建立設定檔",
   "GitCharm — Switch Git Profile": "GitCharm — 切換 Git 設定檔",
   "Not committed": "未提交",
-  "Open in Log Panel": "在 記錄面板中開啟",
+  "Open in Log Panel": "記錄面板中開啟",
   "current/Badge marking the currently checked-out branch or tag in a list": "目前",
   "Branch \"{0}\" already existed in 1 repository — checked out; created in the rest.": "分支「{0}」已存在於 1 個儲存庫中 — 已簽出；已在其餘儲存庫中建立。",
   "Branch \"{0}\" already existed in {1} repositories — checked out; created in the rest.": "分支「{0}」已存在於 {1} 個儲存庫中 — 已簽出；已在其餘儲存庫中建立。",
