@@ -34,6 +34,7 @@ function App() {
   const [sourceBranch, setSourceBranch] = useState('');
   const [targetBranch, setTargetBranch] = useState('');
   const [title, setTitle] = useState('');
+  const titleEdited = useRef(false);
   const [description, setDescription] = useState('');
   const [draft, setDraft] = useState(false);
   const [pickingBranch, setPickingBranch] = useState<'source' | 'target' | null>(null);
@@ -76,6 +77,7 @@ function App() {
       setCompareFiles([]);
       setCompareCommits([]);
       setCompareError(undefined);
+      if (!titleEdited.current) setTitle('');
       return;
     }
     const requestId = makeRequestId('cmp');
@@ -126,6 +128,9 @@ function App() {
           setCompareFiles(msg.files);
           setCompareCommits(msg.commits);
           setCompareError(msg.error);
+          if (!msg.error && !titleEdited.current) {
+            setTitle(msg.commits[0]?.message.split('\n')[0].trim() ?? '');
+          }
           break;
         case 'PRCREATE_SUBMIT_RESULT':
           setSubmitting(false);
@@ -153,6 +158,11 @@ function App() {
     send({ type: 'PRCREATE_OPEN_NATIVE_COMPARE', sourceBranch, targetBranch });
   }, [send, sourceBranch, targetBranch]);
 
+  const handleTitleChange = useCallback((value: string) => {
+    titleEdited.current = true;
+    setTitle(value);
+  }, []);
+
   const handleSubmit = useCallback((input: CreatePullRequestInput) => {
     setSubmitting(true);
     setSubmitError(undefined);
@@ -176,7 +186,7 @@ function App() {
       onPickBranch={handlePickBranch}
       pickingBranch={pickingBranch}
       title={title}
-      onTitleChange={setTitle}
+      onTitleChange={handleTitleChange}
       description={description}
       onDescriptionChange={setDescription}
       draft={draft}
