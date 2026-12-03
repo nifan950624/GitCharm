@@ -374,12 +374,12 @@ export const BranchSidebar = forwardRef<HTMLDivElement, Props>(function BranchSi
       <div style={styles.stickyHeader}>
         <div style={styles.searchBox}>
           <div style={styles.searchInputWrap}>
-            <Codicon name="filter" style={styles.searchIcon} />
+            <Codicon name="search" style={styles.searchIcon} />
             <input
               style={styles.searchInput}
               value={filter}
               onChange={e => onFilterChange(e.target.value)}
-              placeholder={l10n.t('Filter branches & tags...')}
+              placeholder={l10n.t('Branch or tag')}
             />
           </div>
         </div>
@@ -1110,8 +1110,10 @@ export function BranchMenuPopup({ x, y, onClose, items }: {
 
 const styles = {
   container: {
-    width: '250px',
-    flexShrink: 0,
+    width: '100%',
+    minWidth: 0,
+    flex: '1 1 auto',
+    boxSizing: 'border-box' as const,
     borderRight: '1px solid var(--vscode-panel-border)',
     overflow: 'hidden' as const,
     background: 'var(--vscode-sideBar-background)',
@@ -1131,17 +1133,23 @@ const styles = {
   searchBox: {
     borderBottom: '1px solid var(--vscode-panel-border)',
     display: 'flex',
-    alignItems: 'stretch',
-    height: '28px',
+    alignItems: 'center',
+    boxSizing: 'border-box' as const,
+    height: '33px',
+    padding: '0 8px',
   },
   searchInputWrap: {
     flex: 1,
     minWidth: 0,
     display: 'flex',
     alignItems: 'center',
-    background: 'var(--vscode-sideBar-background)',
-    paddingLeft: '8px',
+    boxSizing: 'border-box' as const,
+    height: '24px',
+    padding: '0 8px',
     gap: '5px',
+    borderRadius: '2px',
+    border: '1px solid var(--vscode-input-border, rgba(128,128,128,0.35))',
+    background: 'var(--vscode-input-background)',
   } as React.CSSProperties,
   searchIcon: {
     fontSize: '13px',

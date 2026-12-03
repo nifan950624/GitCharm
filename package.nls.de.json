@@ -66,8 +66,6 @@
   "command.showBranchOptions.title": "Branch-Optionen",
   "command.undock.title": "Abdocken",
   "command.logFetchAndRefresh.title": "Fetchen und aktualisieren",
-  "command.logHideFilters.title": "Filter ausblenden",
-  "command.logShowFilters.title": "Filter einblenden",
   "command.logRefresh.title": "Log aktualisieren",
   "command.logClearFilters.title": "Filter zurücksetzen",
   "command.logCompare.title": "Branches vergleichen",

@@ -155,7 +155,7 @@ export function CreatePullRequestForm({
 
             {supportsDraft && (
               <label style={css.checkboxLabel}>
-                <input type="checkbox" checked={draft} onChange={e => onDraftChange(e.target.checked)} />
+                <input type="checkbox" checked={draft} onChange={e => onDraftChange(e.target.checked)} style={{ margin: 0 }} />
                 {l10n.t('Create as draft')}
               </label>
             )}
@@ -298,7 +298,7 @@ const css = {
     fontSize: '13px', padding: '6px 8px', boxSizing: 'border-box' as const, width: '100%',
   } as React.CSSProperties,
   titleWrap: { position: 'relative' as const } as React.CSSProperties,
-  checkboxLabel: { display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px' } as React.CSSProperties,
+  checkboxLabel: { display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px' } as React.CSSProperties,
   alertWarning: {
     display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', padding: '8px 12px', borderRadius: '4px',
     color: 'var(--vscode-inputValidation-warningForeground)', background: 'var(--vscode-inputValidation-warningBackground)',

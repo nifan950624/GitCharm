@@ -66,8 +66,6 @@
   "command.showBranchOptions.title": "分支選項",
   "command.undock.title": "取消停駐",
   "command.logFetchAndRefresh.title": "擷取並重新整理",
-  "command.logHideFilters.title": "隱藏篩選器",
-  "command.logShowFilters.title": "顯示篩選器",
   "command.logRefresh.title": "重新整理記錄",
   "command.logClearFilters.title": "清除篩選器",
   "command.logCompare.title": "比較分支",

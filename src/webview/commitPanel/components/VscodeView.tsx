@@ -182,7 +182,11 @@ function VscodeRepoGroup({ repoStatus, repoName, repoColor, staged, files, viewM
             />
           )}
           <div
-            style={headerOnly ? { ...repoHeaderMainStyle, cursor: 'default' } : repoHeaderMainStyle}
+            style={{
+              ...(headerOnly ? { ...repoHeaderMainStyle, cursor: 'default' } : repoHeaderMainStyle),
+              // Checkbox margin-right is cleared by its own shorthand; this 4px is the gap to the chevron.
+              ...(staged && onToggleRepoSelection ? { paddingLeft: 4 } : {}),
+            }}
             onClick={headerOnly ? undefined : () => toggleCollapsed(collapseKey)}
           >
             {headerOnly

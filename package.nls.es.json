@@ -66,8 +66,6 @@
   "command.showBranchOptions.title": "Opciones de rama",
   "command.undock.title": "Separar",
   "command.logFetchAndRefresh.title": "Hacer fetch y actualizar",
-  "command.logHideFilters.title": "Ocultar filtros",
-  "command.logShowFilters.title": "Mostrar filtros",
   "command.logRefresh.title": "Actualizar log",
   "command.logClearFilters.title": "Borrar filtros",
   "command.logCompare.title": "Comparar ramas",

@@ -112,9 +112,9 @@ function Cb({ state }: { state: Check }) {
   );
 }
 
-/** Repository row: checkbox, chevron, color dot, upper-case name, branch pill, selected/total count. */
-function RepoRow({ repo, check, count, collapsed, indent = 0, badge, className }: {
-  repo: { name: string; color: string }; check?: Check; count?: string; collapsed?: boolean; indent?: number; badge?: boolean; className?: string;
+/** Repository row: checkbox, chevron, color dot, upper-case name, selected/total count. Branch pill stays on the Changelist and VS Code rows. */
+function RepoRow({ repo, check, count, collapsed, indent = 0, badge, branch = true, className }: {
+  repo: { name: string; color: string }; check?: Check; count?: string; collapsed?: boolean; indent?: number; badge?: boolean; branch?: boolean; className?: string;
 }) {
   return (
     <div className={`pv-repo${className ? ` ${className}` : ''}`} style={{ paddingLeft: 4 + indent * 10 }}>
@@ -122,7 +122,7 @@ function RepoRow({ repo, check, count, collapsed, indent = 0, badge, className }
       <Codicon name={collapsed ? 'chevron-right' : 'chevron-down'} style={{ fontSize: 11 }} />
       <span className="pv-dot" style={{ background: repo.color, width: 6, height: 6 }} />
       <span className="pv-repo-name">{repo.name.toUpperCase()}</span>
-      <span className="pv-branch"><Codicon name="git-branch" style={{ fontSize: 9 }} />main</span>
+      {branch && <span className="pv-branch"><Codicon name="git-branch" style={{ fontSize: 9 }} />main</span>}
       {count && <span className={badge ? 'pv-count' : 'pv-num'}>{count}</span>}
     </div>
   );
@@ -225,14 +225,14 @@ function ChangesViewPreview({ get, repos }: PreviewProps) {
       <div className="pv-content">
         {simplified && (
           <>
-            <RepoRow repo={front} check="on" count="3/3" badge />
+            <RepoRow repo={front} check="on" count="3/3" badge branch={false} />
             <FileRow name=".gitignore" kind="git" status="M" check="on" />
             <FileRow name="components.json" kind="json" status="M" check="on" />
             <FileRow name="lib" kind="folder" check="on" count={1} />
-            <RepoRow repo={back} check={backPicked ? 'some' : 'off'} count={backPicked ? '1/2' : '0/2'} badge={backPicked} />
+            <RepoRow repo={back} check={backPicked ? 'some' : 'off'} count={backPicked ? '1/2' : '0/2'} badge={backPicked} branch={false} />
             <FileRow name="main.py" kind="py" status="M" check={backPicked ? 'on' : 'off'} className={hot} />
             <FileRow name="config.py" kind="py" status="M" check="off" />
-            <RepoRow repo={third} check="some" count="2/4" badge />
+            <RepoRow repo={third} check="some" count="2/4" badge branch={false} />
             <FileRow name="app" kind="folder" check="some" count={2} />
             <FileRow name="launcher.py" kind="py" status="M" check="on" />
           </>

@@ -37,7 +37,6 @@ interface Props {
   onOpenFile: (file: FileStatus) => void;
   onRollback: (files: FileStatus[]) => void;
   onResolveMerge: (file: FileStatus) => void;
-  onBranchClick: (repoId: string) => void;
   onRepoContextMenu: (e: React.MouseEvent, repoId: string) => void;
   onOpenAllChanges: (repoId: string) => void;
   iconTheme?: IconThemeData | null;
@@ -53,14 +52,11 @@ export function ProjectGroup({
   selectedFile, viewMode,
   isFileSelected, isCollapsed, toggleCollapsed, hasExpandedDirs, setDirsCollapsed,
   onToggleFile, onSetFiles, onSelectFile, onContextMenu, onFolderContextMenu, onOpenFile, onRollback, onResolveMerge,
-  onBranchClick, onRepoContextMenu, onOpenAllChanges, iconTheme, activeFolderPath, ctxFile,
+  onRepoContextMenu, onOpenAllChanges, iconTheme, activeFolderPath, ctxFile,
   onMultiSelect, multiSelectedFiles,
 }: Props) {
   const repoId = repoStatus.repoId;
   const collapsed = isCollapsed(repoId);
-  const branchClr = repoStatus.branch.detachedTag
-    ? tagColor()
-    : branchColor(repoStatus.branch.name, false);
 
   const fileMap = new Map<string, FileStatus>();
   for (const f of repoStatus.unstagedFiles) fileMap.set(f.path, f);
@@ -84,7 +80,6 @@ export function ProjectGroup({
   };
 
   const [hovered, setHovered] = useState(false);
-  const [branchHovered, setBranchHovered] = useState(false);
 
   const checkboxRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -112,26 +107,13 @@ export function ProjectGroup({
 
         <div style={styles.headerMain} onClick={() => toggleCollapsed(repoId)}>
           <Codicon name={collapsed ? 'chevron-right' : 'chevron-down'} style={styles.chevron} />
-          {singleRepo
-            ? <Codicon name="repo" style={styles.repoIcon} />
-            : <span style={styles.dot(repoColor)} />
-          }
+          {!singleRepo && <span style={styles.dot(repoColor)} />}
           <span style={styles.name}>
             {isWorktree && mainWorktreePath ? mainWorktreePath.split('/').pop() ?? repoName : repoName}
           </span>
           {isSubmodule && (
             <Codicon name="package" style={styles.submoduleIcon} title={submodulePath ? l10n.t('Submodule: {0}', submodulePath) : l10n.t('Submodule')} />
           )}
-          <span
-            style={styles.branchBadge(branchClr, branchHovered)}
-            onClick={(e) => { e.stopPropagation(); onBranchClick(repoId); }}
-            onMouseEnter={e => { e.stopPropagation(); setBranchHovered(true); }}
-            onMouseLeave={e => { e.stopPropagation(); setBranchHovered(false); }}
-            title={repoStatus.branch.detachedTag ? l10n.t('Tag: {0} (detached HEAD)', repoStatus.branch.detachedTag) : repoStatus.branch.detachedHash ? l10n.t('Detached HEAD at {0}', repoStatus.branch.detachedHash) : repoStatus.branch.name}
-          >
-            <Codicon name={isWorktree ? 'worktree' : repoStatus.branch.detachedTag ? 'tag' : repoStatus.branch.detachedHash ? 'git-commit' : 'git-branch'} style={{ fontSize: '10px', flexShrink: 0, opacity: 0.8 }} />
-            <span style={styles.branchName}>{repoStatus.branch.detachedTag ?? repoStatus.branch.detachedHash ?? repoStatus.branch.name}</span>
-          </span>
           {totalFiles > 0 && (
             <div style={styles.rightGroup}>
               {viewMode === 'tree' && !collapsed && dirKeys.length > 0 && (

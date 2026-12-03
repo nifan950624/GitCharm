@@ -75,7 +75,6 @@ export function CommitForm({
             checked={amend}
             onChange={(e) => onAmendChange(e.target.checked)}
             disabled={loading}
-            style={{ marginRight: '5px' }}
           />
           {l10n.t('Amend last commit')}
         </label>

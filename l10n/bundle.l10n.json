@@ -690,8 +690,9 @@
   "Local & remote: {0}": "Local & remote: {0}",
   "Remote: {0}": "Remote: {0}",
   "Local: {0}": "Local: {0}",
-  "Search commits…": "Search commits…",
+  "Text or hash": "Text or hash",
   "Author…": "Author…",
+  "Path": "Path",
   "Path…": "Path…",
   "the default branch": "the default branch",
   "Default branch ({0})": "Default branch ({0})",
@@ -708,6 +709,7 @@
   "All branches & tags": "All branches & tags",
   "Branch / Tag…": "Branch / Tag…",
   "Filter by branch or tag": "Filter by branch or tag",
+  "Branch": "Branch",
   "Filter…": "Filter…",
   "Local Branches": "Local Branches",
   "Remote Branches": "Remote Branches",
@@ -720,6 +722,7 @@
       "Repository tab: show commits of all repositories"
     ]
   },
+  "Date": "Date",
   "From → To": "From → To",
   "Show File History": "Show File History",
   "Show Combined Diff": "Show Combined Diff",
@@ -756,7 +759,7 @@
   "Snapshots": "Snapshots",
   "Open extended commit detail": "Open extended commit detail",
   "Close commit detail": "Close commit detail",
-  "Filter branches & tags...": "Filter branches & tags...",
+  "Branch or tag": "Branch or tag",
   "Local/Branch sidebar section header: local branches": {
     "message": "Local",
     "comment": [

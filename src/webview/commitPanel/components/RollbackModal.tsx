@@ -395,7 +395,7 @@ const s = {
     flex: 1,
     cursor: 'pointer',
     userSelect: 'none' as const,
-    paddingLeft: '2px',
+    paddingLeft: '4px',
   },
   chevron: { fontSize: '12px', opacity: 0.7, width: '12px', flexShrink: 0 },
   folderIcon: { fontSize: '14px', flexShrink: 0, color: 'var(--vscode-symbolIcon-folderForeground, #dcb67a)' },
@@ -405,7 +405,7 @@ const s = {
     alignItems: 'center',
     minHeight: '22px',
     paddingRight: '8px',
-    gap: '3px',
+    gap: '4px',
     cursor: 'pointer',
     fontSize: '12px',
   } as React.CSSProperties,
@@ -419,7 +419,7 @@ const s = {
   statusLetter: (color: string): React.CSSProperties => ({
     fontSize: '10px', fontWeight: 'bold', color, flexShrink: 0, width: '12px', textAlign: 'center', opacity: 0.9,
   }),
-  checkbox: { flexShrink: 0, margin: '0 3px 0 0' } as React.CSSProperties,
+  checkbox: { flexShrink: 0, margin: 0 } as React.CSSProperties,
   footer: {
     display: 'flex',
     alignItems: 'center',

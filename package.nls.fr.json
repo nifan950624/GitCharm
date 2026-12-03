@@ -66,8 +66,6 @@
   "command.showBranchOptions.title": "Options de branche",
   "command.undock.title": "Détacher",
   "command.logFetchAndRefresh.title": "Fetch et actualiser",
-  "command.logHideFilters.title": "Masquer les filtres",
-  "command.logShowFilters.title": "Afficher les filtres",
   "command.logRefresh.title": "Actualiser le log",
   "command.logClearFilters.title": "Effacer les filtres",
   "command.logCompare.title": "Comparer les branches",

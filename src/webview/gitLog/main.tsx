@@ -32,11 +32,11 @@ const PAGE_SIZE = 150;
 // How long a multi-commit selection has to stay put before its files are asked for
 const RANGE_REQUEST_DEBOUNCE_MS = 150;
 
-// Layout preferences embedded in the HTML, so a hidden filters bar or sidebar never flashes on load.
+// Layout preferences embedded in the HTML, so a hidden sidebar never flashes on load.
 const initialLayout: LogLayoutByLocation = (window as Window & { __INITIAL_CONFIG__?: { logLayout?: LogLayoutByLocation } })
   .__INITIAL_CONFIG__?.logLayout ?? {
-    panel: { filtersHidden: false, sidebarHidden: false },
-    sideBar: { filtersHidden: true, sidebarHidden: true },
+    panel: { sidebarHidden: false },
+    sideBar: { sidebarHidden: true },
   };
 
 // VS Code doesn't tell a view which container it is in: a Log taller than it is wide is
@@ -57,7 +57,7 @@ function App() {
   const [layoutByLocation, setLayoutByLocation] = useState(initialLayout);
   const [columns, setColumns] = useState<LogColumns>({ graph: true, author: true, avatar: true, date: true, hash: true, refs: true });
   const [viewLocation, setViewLocation] = useState(detectViewLocation);
-  const { filtersHidden, sidebarHidden } = layoutByLocation[viewLocation];
+  const { sidebarHidden } = layoutByLocation[viewLocation];
   const [themeVersion, setThemeVersion] = useState(0);
   const [multiSelectedCommits, setMultiSelectedCommits] = useState<CommitNode[]>([]);
   // The selection shown in the detail pane, its commits oldest first
@@ -679,18 +679,6 @@ function App() {
   return (
     <div style={{ ...appStyle, position: 'relative' }} onContextMenu={e => e.preventDefault()}>
       {noRepoOverlay}
-      {/* Filters bar — can be hidden from the view title bar */}
-      {!filtersHidden && (
-        <CommitFiltersBar
-          filters={store.commitFilters}
-          branches={store.branches}
-          tags={store.tags}
-          repos={store.repos}
-          onFilterChange={handleFilterChange}
-          onCompareChange={handleCompareChange}
-          compareCounts={store.compareCounts}
-        />
-      )}
       <RepoTabs
         value={store.commitFilters.repoId}
         repos={store.repos}
@@ -700,8 +688,8 @@ function App() {
       {/* Main layout */}
       <div style={{ ...mainLayout, visibility: showNoRepo ? 'hidden' : 'visible' }}>
         {/* Branch sidebar — shown/hidden from the view title bar */}
+        <div ref={sidebarRef} style={sidebarHidden ? sidebarSlotHidden : sidebarSlot}>
         <BranchSidebar
-          ref={sidebarRef}
           repos={store.repos.filter(r => !r.isWorktree)}
           branches={sidebarBranches}
           tags={sidebarTags}
@@ -771,10 +759,25 @@ function App() {
           }}
           hidden={sidebarHidden}
         />
-        {!sidebarHidden && <ResizeHandle onMouseDown={onSidebarResize} />}
+        {!sidebarHidden && (
+          <ResizeHandle
+            onMouseDown={onSidebarResize}
+            style={sidebarResizeHandle}
+          />
+        )}
+        </div>
 
-        {/* Commit list (center) */}
+        {/* Commit list (center). Its search sits in this column; branch search stays in the sidebar. */}
         <div style={commitColumn}>
+          <CommitFiltersBar
+            filters={store.commitFilters}
+            branches={store.branches}
+            tags={store.tags}
+            repos={store.repos}
+            onFilterChange={handleFilterChange}
+            onCompareChange={handleCompareChange}
+            compareCounts={store.compareCounts}
+          />
           <CommitList
             layout={graphLayout}
             sourceCommits={graphCommits}
@@ -878,6 +881,28 @@ const mainLayout: React.CSSProperties = {
   flex: 1,
   overflow: 'hidden',
   userSelect: 'none',
+};
+
+const sidebarSlot: React.CSSProperties = {
+  position: 'relative',
+  display: 'flex',
+  flexShrink: 0,
+  zIndex: 2,
+};
+
+const sidebarSlotHidden: React.CSSProperties = {
+  display: 'none',
+};
+
+// Sits on the sidebar's edge instead of taking a column, so the filter bars share one background.
+const sidebarResizeHandle: React.CSSProperties = {
+  position: 'absolute',
+  top: 0,
+  bottom: 0,
+  right: 0,
+  width: 4,
+  flex: 'none',
+  transform: 'translateX(50%)',
 };
 
 const commitColumn: React.CSSProperties = {

@@ -525,18 +525,6 @@
         "icon": "$(layout-sidebar-left-off)"
       },
       {
-        "command": "gitcharm.log.hideFilters",
-        "title": "%command.logHideFilters.title%",
-        "category": "GitCharm",
-        "icon": "$(filter-filled)"
-      },
-      {
-        "command": "gitcharm.log.showFilters",
-        "title": "%command.logShowFilters.title%",
-        "category": "GitCharm",
-        "icon": "$(filter)"
-      },
-      {
         "command": "gitcharm.setGitLogDefaultLocation",
         "title": "%command.setGitLogDefaultLocation.title%",
         "category": "GitCharm",
@@ -647,16 +635,6 @@
           "command": "gitcharm.log.clearFilters",
           "when": "view == gitcharm.gitLog && gitcharm.logFiltersActive",
           "group": "navigation@3"
-        },
-        {
-          "command": "gitcharm.log.hideFilters",
-          "when": "view == gitcharm.gitLog && !gitcharm.logFiltersHidden",
-          "group": "navigation@4"
-        },
-        {
-          "command": "gitcharm.log.showFilters",
-          "when": "view == gitcharm.gitLog && gitcharm.logFiltersHidden",
-          "group": "navigation@4"
         },
         {
           "command": "gitcharm.log.hideBranchSidebar",
@@ -839,16 +817,6 @@
           "group": "navigation@7"
         },
         {
-          "command": "gitcharm.log.hideFilters",
-          "when": "activeWebviewPanelId == gitcharm.undocked && !gitcharm.undockedLogFiltersHidden",
-          "group": "navigation@8"
-        },
-        {
-          "command": "gitcharm.log.showFilters",
-          "when": "activeWebviewPanelId == gitcharm.undocked && gitcharm.undockedLogFiltersHidden",
-          "group": "navigation@8"
-        },
-        {
           "command": "gitcharm.log.hideBranchSidebar",
           "when": "activeWebviewPanelId == gitcharm.undocked && !gitcharm.undockedLogSidebarHidden",
           "group": "navigation@9"
@@ -1023,20 +991,12 @@
           "when": "gitcharm.logCompareActive"
         },
         {
-          "command": "gitcharm.log.hideFilters",
-          "when": "!gitcharm.logFiltersHidden"
-        },
-        {
           "command": "gitcharm.log.hideBranchSidebar",
           "when": "!gitcharm.logSidebarHidden"
         },
         {
           "command": "gitcharm.log.showBranchSidebar",
           "when": "gitcharm.logSidebarHidden"
-        },
-        {
-          "command": "gitcharm.log.showFilters",
-          "when": "gitcharm.logFiltersHidden"
         },
         {
           "command": "gitcharm.setGitLogDefaultLocation"

@@ -757,8 +757,6 @@ const styles = {
     whiteSpace: 'nowrap',
   }),
   amendCheck: {
-    width: '13px',
-    height: '13px',
     margin: 0,
     accentColor: 'var(--vscode-button-background)',
     flexShrink: 0,
@@ -766,7 +764,7 @@ const styles = {
   amendLabel: {
     display: 'flex',
     alignItems: 'center',
-    gap: '6px',
+    gap: '4px',
     height: '22px',
     padding: '0 6px',
     flexShrink: 0,
@@ -779,7 +777,7 @@ const styles = {
   hooksLabel: {
     display: 'flex',
     alignItems: 'center',
-    gap: '6px',
+    gap: '4px',
     height: '22px',
     padding: '0 6px',
     flex: '0 1 auto',

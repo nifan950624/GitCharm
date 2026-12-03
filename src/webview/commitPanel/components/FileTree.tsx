@@ -135,16 +135,16 @@ function Checkbox({ checked, indeterminate, onChange, onClick }: {
 }
 
 // ── Layout constants ───────────────────────────────────────────────────────
-// Each row: [BASE_PAD left] [checkbox ~13px] [treeDirInner paddingLeft 2px] [chevron 12px] [gap 4px] [folder icon 16px] ...
+// Each row: [BASE_PAD left] [checkbox 12px] [4px to the next item] [chevron 12px] [gap 4px] [folder icon 16px] ...
 // The vertical guide line sits at the horizontal centre of the row's own checkbox (not the
 // folder/file icon) — every row here has one, unlike the other tree views in this codebase.
-// Centre of checkbox = BASE_PAD + depth*LEVEL_PAD + 7(half checkbox width) = BASE_PAD + depth*LEVEL_PAD + 7
+// Centre of checkbox = BASE_PAD + depth*LEVEL_PAD + 6(half of the 12px checkbox)
 // GUIDE_ICON_CENTER is that constant term; guide lines for a row at depth N sit at
 // basePad + GUIDE_ICON_CENTER + level*LEVEL_PAD for level in [0, N).
 
 const DEFAULT_BASE_PAD = 20;  // left padding at depth-0
 const LEVEL_PAD = 20;  // indent per depth level
-const GUIDE_ICON_CENTER = 7;
+const GUIDE_ICON_CENTER = 6;
 
 // ── Shared sub-props type ──────────────────────────────────────────────────
 
@@ -311,7 +311,7 @@ export function FileTree({ repoId, files, iconTheme, selectedFile, ctxFile, onSe
 
 const styles = {
   container: { display: 'flex', flexDirection: 'column' as const },
-  checkbox: { flexShrink: 0, margin: '0 3px 0 0', accentColor: 'var(--vscode-button-background)' } as React.CSSProperties,
+  checkbox: { flexShrink: 0, margin: 0, accentColor: 'var(--vscode-button-background)' } as React.CSSProperties,
   row: (selected: boolean, ctxActive = false, hovered = false): React.CSSProperties => ({
     display: 'flex',
     alignItems: 'center',
@@ -329,7 +329,7 @@ const styles = {
     borderRadius: '2px',
     minHeight: '22px',
     fontSize: '12px',
-    gap: '3px',
+    gap: '4px',
   }),
   fileNameGroup: {
     display: 'flex',
@@ -392,7 +392,7 @@ const styles = {
     minWidth: 0,
     cursor: 'pointer',
     userSelect: 'none' as const,
-    paddingLeft: '2px',
+    paddingLeft: '4px',
   },
   folderChevron: { fontSize: '12px', opacity: 0.7, width: '12px', flexShrink: 0 },
   folderName: {

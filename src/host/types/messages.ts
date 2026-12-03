@@ -331,9 +331,8 @@ export interface TagInfo {
   repoId: string;
 }
 
-/** Visibility of the Log Panel filters bar and branch sidebar. */
+/** Visibility of the Log Panel branch sidebar. */
 export interface LogLayoutPrefs {
-  filtersHidden: boolean;
   sidebarHidden: boolean;
 }
 

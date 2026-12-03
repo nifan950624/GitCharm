@@ -35,11 +35,11 @@ export function CommitFiltersBar({ filters, branches, tags, repos, onFilterChang
   const isLight = useIsLightTheme();
   useEffect(() => {
     const id = 'gitcharm-filter-field-focus';
-    if (document.getElementById(id)) return;
-    const s = document.createElement('style');
+    const s = document.getElementById(id) ?? document.createElement('style');
     s.id = id;
-    s.textContent = `[data-filter-field]:focus-within { border-color: var(--vscode-focusBorder) !important; outline: none; }`;
-    document.head.appendChild(s);
+    s.textContent = `[data-filter-field]:focus-within { border-color: var(--vscode-focusBorder) !important; outline: none; }
+[data-filter-chip]:hover { background: var(--vscode-toolbar-hoverBackground) !important; }`;
+    if (!s.parentNode) document.head.appendChild(s);
   }, []);
   const groupedBranches = groupByName(branches);
   const groupedTags = groupByName(tags);
@@ -48,30 +48,13 @@ export function CommitFiltersBar({ filters, branches, tags, repos, onFilterChang
 
   return (
     <div style={styles.bar}>
-        {/* Search */}
         <DebouncedInput
           value={filters.text}
-          placeholder={l10n.t('Search commits…')}
+          placeholder={l10n.t('Text or hash')}
           icon="search"
           onChange={v => onFilterChange('text', v)}
           debounceMs={600}
-        />
-
-        {/* Author */}
-        <DebouncedInput
-          value={filters.author}
-          placeholder={l10n.t('Author…')}
-          icon="person"
-          onChange={v => onFilterChange('author', v)}
-          debounceMs={600}
-        />
-
-        <DebouncedInput
-          value={filters.path}
-          placeholder={l10n.t('Path…')}
-          icon="file"
-          onChange={v => onFilterChange('path', v)}
-          debounceMs={600}
+          width={200}
         />
 
         {/* Branch / Tag — or, in compare mode, the two compared refs */}
@@ -88,6 +71,7 @@ export function CommitFiltersBar({ filters, branches, tags, repos, onFilterChang
           />
         ) : (
           <BranchTagPicker
+            compact
             value={filters.branch}
             branches={groupedBranches}
             tags={groupedTags}
@@ -97,13 +81,27 @@ export function CommitFiltersBar({ filters, branches, tags, repos, onFilterChang
           />
         )}
 
-        {/* Date range */}
+        <TextFilterButton
+          label={l10n.t('User')}
+          value={filters.author}
+          placeholder={l10n.t('Author…')}
+          icon="person"
+          onChange={v => onFilterChange('author', v)}
+        />
         <DateRangePicker
           from={filters.dateFrom}
           to={filters.dateTo}
-          isLight={isLight}
           onFromChange={v => onFilterChange('dateFrom', v)}
           onToChange={v => onFilterChange('dateTo', v)}
+        />
+        <TextFilterButton
+          label={l10n.t('Path')}
+          value={filters.path}
+          displayValue={pathChipLabel(filters.path)}
+          placeholder={l10n.t('Path…')}
+          icon="file"
+          multiline
+          onChange={v => onFilterChange('path', v)}
         />
       </div>
   );
@@ -128,21 +126,40 @@ export function compareLabels(compare: CompareRange, repos: RepoMeta[]): { targe
 
 /* ─── DebouncedInput ──────────────────────────────────────────────────────── */
 
-function DebouncedInput({ value, placeholder, icon, onChange, width, maxWidth: _maxWidth, debounceMs }: {
+/** Last path segment for the filter chip. The dropdown keeps the full path. */
+function pathChipLabel(path: string): string {
+  const parts = path.split(/[/\\]/).filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : path;
+}
+
+function DebouncedInput({ value, placeholder, icon, onChange, width, minWidth = 160, maxWidth: _maxWidth, debounceMs, autoFocus, onEscape, multiline }: {
   value: string;
   placeholder: string;
   icon: string;
   onChange: (v: string) => void;
   width?: number;
+  minWidth?: number;
   maxWidth?: number;
   debounceMs: number;
+  autoFocus?: boolean;
+  onEscape?: () => void;
+  multiline?: boolean;
 }) {
   // Local display value so typing feels instant; fires onChange after debounce
   const [local, setLocal] = useState(value);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const areaRef = useRef<HTMLTextAreaElement>(null);
 
   // Keep local in sync when external value changes (e.g. clear)
   useEffect(() => { setLocal(value); }, [value]);
+
+  // Grow the path field with its wrapped text so the dropdown shows the whole path.
+  useEffect(() => {
+    const el = areaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 80)}px`;
+  }, [local, multiline]);
 
   function handleChange(v: string) {
     setLocal(v);
@@ -150,27 +167,147 @@ function DebouncedInput({ value, placeholder, icon, onChange, width, maxWidth: _
     timerRef.current = setTimeout(() => onChange(v), debounceMs);
   }
 
-  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
     if (isImeComposing(e)) return;
-    if (e.key === 'Escape') { handleChange(''); e.currentTarget.blur(); }
-    if (e.key === 'Enter' && !local.trim()) { handleChange(''); }
+    if (e.key === 'Escape') {
+      if (onEscape) { onEscape(); return; }
+      handleChange('');
+      e.currentTarget.blur();
+    }
+    if (e.key === 'Enter') {
+      if (multiline) e.preventDefault();
+      if (!local.trim()) handleChange('');
+    }
   }
 
   return (
-    <div data-filter-field="" style={{ ...styles.fieldWrap, ...(width ? { width } : { flex: 1, minWidth: 160 }) }}>
-      <Codicon name={icon} style={styles.fieldIcon} />
+    <div data-filter-field="" style={{
+      ...styles.fieldWrap,
+      ...(multiline ? { height: 'auto', alignItems: 'flex-start', padding: '4px 8px' } : null),
+      ...(width
+        ? { width, maxWidth: width, flexShrink: 0 }
+        : { flex: 1, minWidth }),
+    }}>
+      <Codicon name={icon} style={{ ...styles.fieldIcon, ...(multiline ? { marginTop: '2px' } : null) }} />
+      {multiline ? (
+        <textarea
+          ref={areaRef}
+          style={styles.fieldArea}
+          placeholder={placeholder}
+          value={local}
+          autoFocus={autoFocus}
+          rows={1}
+          spellCheck={false}
+          onChange={e => handleChange(e.target.value)}
+          onKeyDown={handleKeyDown}
+        />
+      ) : (
       <input
         style={styles.fieldInput}
         type="text"
         placeholder={placeholder}
         value={local}
+        autoFocus={autoFocus}
         onChange={e => handleChange(e.target.value)}
         onKeyDown={handleKeyDown}
       />
+      )}
       {local && (
         <button style={styles.fieldClear} onClick={() => handleChange('')} tabIndex={-1}>
           <Codicon name="close" style={{ fontSize: '10px' }} />
         </button>
+      )}
+    </div>
+  );
+}
+
+/** "Branch" until a value is set, then "Branch: main ×". Menus add a chevron while empty. */
+function FilterChip({ label, value, displayValue, open, chevron, title, onClick, onClear }: {
+  label: string;
+  value: string;
+  /** Chip text when it should stay shorter than `value`. The tooltip keeps `value`. */
+  displayValue?: string;
+  open: boolean;
+  chevron?: boolean;
+  title?: string;
+  onClick: () => void;
+  onClear?: () => void;
+}) {
+  const shown = displayValue ?? value;
+  const text = shown ? `${label}: ${shown}` : label;
+  return (
+    <button
+      type="button"
+      data-filter-chip=""
+      title={title || text}
+      style={styles.filterChip(open)}
+      onClick={onClick}
+    >
+      <span style={styles.filterChipText}>{text}</span>
+      {value && onClear ? (
+        <span style={styles.fieldClear} onClick={e => { e.stopPropagation(); onClear(); }}>
+          <Codicon name="close" style={{ fontSize: '10px' }} />
+        </span>
+      ) : chevron ? (
+        <Codicon name="chevron-down" style={{ fontSize: '10px', opacity: 0.55, flexShrink: 0 }} />
+      ) : null}
+    </button>
+  );
+}
+
+/** A text chip. The field itself opens underneath, so the bar stays one line. */
+function TextFilterButton({ label, value, displayValue, placeholder, icon, onChange, multiline }: {
+  label: string;
+  value: string;
+  displayValue?: string;
+  placeholder: string;
+  icon: string;
+  onChange: (v: string) => void;
+  /** Wrap the dropdown field so a long value, such as a path, stays fully visible. */
+  multiline?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onOut(e: MouseEvent) {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    }
+    const onBlur = () => setOpen(false);
+    document.addEventListener('mousedown', onOut);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      document.removeEventListener('mousedown', onOut);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [open]);
+
+  return (
+    <div ref={wrapRef} style={styles.chipSlot}>
+      <FilterChip
+        label={label}
+        value={value}
+        displayValue={displayValue}
+        open={open}
+        title={value || placeholder}
+        onClick={() => setOpen(o => !o)}
+        onClear={() => onChange('')}
+      />
+      {open && (
+        <div style={{ ...styles.textPopover, ...(multiline ? { width: '360px' } : null) }}>
+          <DebouncedInput
+            value={value}
+            placeholder={placeholder}
+            icon={icon}
+            onChange={onChange}
+            debounceMs={600}
+            width={multiline ? 360 : 240}
+            multiline={multiline}
+            autoFocus
+            onEscape={() => setOpen(false)}
+          />
+        </div>
       )}
     </div>
   );
@@ -301,7 +438,7 @@ function CompareModeButton({ mode, target, base, counts, onClick }: {
 
 /* ─── BranchTagPicker ─────────────────────────────────────────────────────── */
 
-function BranchTagPicker({ value, branches, tags, repos, onChange, width, isLight, allLabel = l10n.t('All branches & tags'), placeholder = l10n.t('Branch / Tag…'), titleText = l10n.t('Filter by branch or tag'), accentColor }: {
+function BranchTagPicker({ value, branches, tags, repos, onChange, width, isLight, allLabel = l10n.t('All branches & tags'), placeholder = l10n.t('Branch / Tag…'), titleText = l10n.t('Filter by branch or tag'), accentColor, compact = false }: {
   value: string;
   branches: NamedRef[];
   tags: NamedRef[];
@@ -314,6 +451,8 @@ function BranchTagPicker({ value, branches, tags, repos, onChange, width, isLigh
   titleText?: string;
   /** Colors the icon and label: a compare side's color. */
   accentColor?: string;
+  /** Icon until a ref is chosen, then a short chip. Compare mode keeps the full field. */
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -349,9 +488,21 @@ function BranchTagPicker({ value, branches, tags, repos, onChange, width, isLigh
   }, [open]);
 
   return (
-    <div ref={wrapRef} style={{ position: 'relative', ...(width ? { width } : { flex: 1, minWidth: 160 }) }}>
+    <div ref={wrapRef} style={width ? { position: 'relative', width, maxWidth: width } : compact ? styles.chipSlot : styles.comparePicker}>
+      {compact ? (
+        <FilterChip
+          label={l10n.t('Branch')}
+          value={value}
+          open={open}
+          chevron
+          title={value || titleText}
+          onClick={() => setOpen(o => !o)}
+          onClear={() => onChange('')}
+        />
+      ) : (
       <button
-        style={{ ...styles.pickerBtn(!!value, open), width: '100%' }}
+        type="button"
+        style={{ ...styles.pickerBtn(!!value, open), maxWidth: '100%', minWidth: 0 }}
         onClick={() => setOpen(o => !o)}
         title={value || titleText}
       >
@@ -366,9 +517,10 @@ function BranchTagPicker({ value, branches, tags, repos, onChange, width, isLigh
         </span>
         <Codicon name={open ? 'chevron-up' : 'chevron-down'} style={{ fontSize: '10px', opacity: 0.5, flexShrink: 0 }} />
       </button>
+      )}
 
       {open && (
-        <div style={styles.dropdown}>
+        <div style={compact ? { ...styles.dropdown, width: '260px', minWidth: '260px', right: 0, left: 'auto' } : styles.dropdown}>
           <div style={styles.dropdownSearch}>
             <Codicon name="search" style={{ fontSize: '11px', opacity: 0.5, flexShrink: 0 }} />
             <input
@@ -713,9 +865,8 @@ function CalendarMonth({ year, month, from, to, hovered, onDay, onHover }: {
   );
 }
 
-function DateRangePicker({ from, to, isLight, onFromChange, onToChange }: {
+function DateRangePicker({ from, to, onFromChange, onToChange }: {
   from: string; to: string;
-  isLight: boolean;
   onFromChange: (v: string) => void;
   onToChange: (v: string) => void;
 }) {
@@ -778,25 +929,21 @@ function DateRangePicker({ from, to, isLight, onFromChange, onToChange }: {
     });
   }
 
-  const hasRange = !!(from || to);
-  const label = from && to ? `${from}  →  ${to}` : from ? `${from}  →  …` : null;
+  const rangeLabel = from && to ? `${from} → ${to}` : from ? `${from} → …` : '';
+  // Same year reads "2026-01-01 → 03-02", so a full row of filters can still show the range.
+  const chipValue = from && to && from.slice(0, 4) === to.slice(0, 4) ? `${from} → ${to.slice(5)}` : rangeLabel;
 
   return (
-    <div ref={wrapRef} style={{ position: 'relative', flex: 1, minWidth: 160 }}>
-      <button style={{ ...styles.pickerBtn(hasRange, open), width: '100%' }} onClick={() => setOpen(o => !o)}>
-        <Codicon name="calendar" style={{ fontSize: '13px', opacity: 0.6, flexShrink: 0 }} />
-        {label
-          ? <span style={styles.pickerLabelActive}>{label}</span>
-          : <span style={{ ...styles.pickerLabelPlaceholder, opacity: isLight ? 0.8 : 0.4 }}>{l10n.t('From → To')}</span>}
-        {hasRange && (
-          <span
-            style={{ ...styles.fieldClear, marginLeft: 2 }}
-            onClick={e => { e.stopPropagation(); onFromChange(''); onToChange(''); }}
-          >
-            <Codicon name="close" style={{ fontSize: '10px' }} />
-          </span>
-        )}
-      </button>
+    <div ref={wrapRef} style={styles.chipSlot}>
+      <FilterChip
+        label={l10n.t('Date')}
+        value={chipValue}
+        open={open}
+        chevron
+        title={rangeLabel || l10n.t('From → To')}
+        onClick={() => setOpen(o => !o)}
+        onClear={() => { onFromChange(''); onToChange(''); }}
+      />
 
       {open && (
         <div style={calStyles.popup}>
@@ -976,12 +1123,59 @@ const styles = {
   bar: {
     display: 'flex',
     alignItems: 'center',
-    flexWrap: 'wrap' as const,
+    flexWrap: 'nowrap' as const,
     gap: '6px',
-    padding: '6px 10px',
+    boxSizing: 'border-box' as const,
+    height: '33px',
+    padding: '0 8px',
     borderBottom: '1px solid var(--vscode-panel-border)',
     background: 'var(--vscode-sideBar-background)',
     flexShrink: 0,
+    minWidth: 0,
+  },
+  chipSlot: {
+    position: 'relative' as const,
+    display: 'flex',
+    flex: '0 1 auto',
+    maxWidth: '220px',
+    minWidth: 0,
+  },
+  comparePicker: {
+    position: 'relative' as const,
+    display: 'flex',
+    flex: '0 1 auto',
+    maxWidth: '220px',
+    minWidth: 0,
+  },
+  filterChip: (open: boolean): React.CSSProperties => ({
+    display: 'flex',
+    alignItems: 'center',
+    gap: '3px',
+    height: '24px',
+    maxWidth: '100%',
+    minWidth: 0,
+    overflow: 'hidden',
+    padding: '0 6px',
+    background: open ? 'var(--vscode-toolbar-hoverBackground)' : 'transparent',
+    border: 'none',
+    borderRadius: '4px',
+    color: 'var(--vscode-foreground)',
+    fontSize: '12px',
+    fontFamily: 'var(--vscode-font-family)',
+    cursor: 'pointer',
+  }),
+  filterChipText: {
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap' as const,
+    minWidth: 0,
+  },
+  textPopover: {
+    position: 'absolute' as const,
+    top: 'calc(100% + 4px)',
+    right: 0,
+    zIndex: 220,
+    width: '240px',
   },
   fieldWrap: {
     display: 'flex',
@@ -989,9 +1183,9 @@ const styles = {
     gap: '5px',
     background: 'var(--vscode-input-background)',
     border: '1px solid var(--vscode-input-border, rgba(128,128,128,0.35))',
-    borderRadius: '4px',
-    padding: '0 6px',
-    height: '26px',
+    borderRadius: '2px',
+    padding: '0 8px',
+    height: '24px',
     boxSizing: 'border-box' as const,
   },
   fieldIcon: {
@@ -1009,6 +1203,23 @@ const styles = {
     flex: 1,
     minWidth: 0,
     padding: 0,
+  } as React.CSSProperties,
+  fieldArea: {
+    background: 'transparent',
+    border: 'none',
+    outline: 'none',
+    color: 'var(--vscode-input-foreground)',
+    fontSize: '12px',
+    fontFamily: 'var(--vscode-font-family)',
+    lineHeight: '16px',
+    flex: 1,
+    minWidth: 0,
+    padding: 0,
+    resize: 'none',
+    whiteSpace: 'pre-wrap',
+    wordBreak: 'break-all',
+    maxHeight: '80px',
+    overflow: 'auto',
   } as React.CSSProperties,
   fieldClear: {
     background: 'transparent',
@@ -1036,9 +1247,12 @@ const styles = {
     fontSize: '12px',
     fontWeight: 'normal',
     boxSizing: 'border-box',
+    maxWidth: '100%',
+    overflow: 'hidden',
   }),
   pickerLabelActive: {
     flex: 1,
+    minWidth: 0,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap' as const,
@@ -1133,8 +1347,8 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     gap: '6px',
-    flex: 2,
-    minWidth: 400,
+    flex: '0 1 auto',
+    minWidth: 0,
   } as React.CSSProperties,
   compareModeBtn: {
     display: 'flex',

@@ -141,7 +141,7 @@ body { background: var(--vscode-editor-background); color: var(--vscode-foregrou
 .gc-textarea[readonly] { color: var(--vscode-descriptionForeground); }
 
 /* Checkboxes are plain <input type="checkbox">, styled globally by webviewHtml.ts like everywhere in GitCharm. */
-.gc-checkbox-line { display: flex; align-items: flex-start; gap: 8px; margin-top: 4px; cursor: pointer; }
+.gc-checkbox-line { display: flex; align-items: flex-start; gap: 4px; margin-top: 4px; cursor: pointer; }
 .gc-checkbox-line .gc-row-desc { margin-top: 0; }
 .gc-checkbox-line input[type="checkbox"] { margin: 2px 0 0; }
 
@@ -326,8 +326,8 @@ body { background: var(--vscode-editor-background); color: var(--vscode-foregrou
 .pv-commit-tabs { display: flex; align-items: center; gap: 10px; padding: 3px 8px 0; border-bottom: 1px solid var(--vscode-panel-border); overflow: hidden; white-space: nowrap; }
 .pv-commit-tab { display: inline-flex; align-items: center; gap: 4px; padding-bottom: 3px; font-weight: 600; }
 .pv-commit-tab.active { border-bottom: 1px solid var(--vscode-panelTitle-activeBorder, var(--vscode-focusBorder)); }
-.pv-cb { display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; border-radius: 2px; flex-shrink: 0; border: 1px solid var(--vscode-checkbox-border, rgba(128,128,128,0.6)); }
-.pv-cb .codicon { font-size: 9px !important; color: #fff; }
+.pv-cb { display: inline-flex; align-items: center; justify-content: center; width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; border: 1px solid var(--vscode-checkbox-border, rgba(128,128,128,0.6)); }
+.pv-cb .codicon { font-size: 10px !important; color: #fff; }
 .pv-cb.on, .pv-cb.some { background: var(--vscode-focusBorder); border-color: var(--vscode-focusBorder); }
 .pv-repo, .pv-group, .pv-file { display: flex; align-items: center; gap: 4px; padding-right: 6px; height: 19px; }
 .pv-repo { background: color-mix(in srgb, var(--vscode-foreground) 5%, transparent); }

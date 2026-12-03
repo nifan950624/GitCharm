@@ -115,19 +115,19 @@ async function deleteTagWithRemoteOption(
 type ReplyTarget = 'sidebar' | 'undocked';
 
 // Layout preferences live in globalState, one entry per location. In a side bar the
-// filters bar and branch sidebar start hidden, since there is little room for them.
+// branch sidebar starts hidden, since there is little room for it.
 const LAYOUT_STATE_KEYS: Record<LogViewLocation, string> = {
   panel: 'gitcharm.logLayout.panel',
   sideBar: 'gitcharm.logLayout.sideBar',
 };
 const DEFAULT_LAYOUT: LogLayoutByLocation = {
-  panel: { filtersHidden: false, sidebarHidden: false },
-  sideBar: { filtersHidden: true, sidebarHidden: true },
+  panel: { sidebarHidden: false },
+  sideBar: { sidebarHidden: true },
 };
 // Context keys driving the title bar toggles of each surface.
 const LAYOUT_CONTEXT: Record<ReplyTarget, Record<keyof LogLayoutPrefs, string>> = {
-  sidebar: { filtersHidden: 'gitcharm.logFiltersHidden', sidebarHidden: 'gitcharm.logSidebarHidden' },
-  undocked: { filtersHidden: 'gitcharm.undockedLogFiltersHidden', sidebarHidden: 'gitcharm.undockedLogSidebarHidden' },
+  sidebar: { sidebarHidden: 'gitcharm.logSidebarHidden' },
+  undocked: { sidebarHidden: 'gitcharm.undockedLogSidebarHidden' },
 };
 const FILTERS_ACTIVE_CONTEXT: Record<ReplyTarget, string> = {
   sidebar: 'gitcharm.logFiltersActive',
@@ -213,7 +213,6 @@ export class GitLogPanelProvider implements vscode.WebviewViewProvider, vscode.D
       const stored = this.globalState?.get<Partial<LogLayoutPrefs>>(LAYOUT_STATE_KEYS[location]) ?? {};
       const defaults = DEFAULT_LAYOUT[location];
       return {
-        filtersHidden: typeof stored.filtersHidden === 'boolean' ? stored.filtersHidden : defaults.filtersHidden,
         sidebarHidden: typeof stored.sidebarHidden === 'boolean' ? stored.sidebarHidden : defaults.sidebarHidden,
       };
     };
@@ -248,11 +247,6 @@ export class GitLogPanelProvider implements vscode.WebviewViewProvider, vscode.D
 
   /** Turn compare mode on or off in the Log Panel the user is looking at. */
   async setCompareMode(active: boolean): Promise<void> {
-    // The compare controls live in the filters bar, so entering compare mode reveals it
-    if (active) {
-      const location = this.undockedPanel?.isActive() ? 'panel' : this.dockedLocation;
-      if (this.getLayoutPrefs()[location].filtersHidden) await this.setLayoutPref('filtersHidden', false);
-    }
     const msg: HostToLogMsg = { type: 'LOG_SET_COMPARE_MODE', active };
     if (this.undockedPanel?.isActive()) this.undockedPanel.postToLog(msg);
     else this.post(msg);
@@ -560,8 +554,6 @@ export class GitLogPanelProvider implements vscode.WebviewViewProvider, vscode.D
     const pathSpec = filePath.replace(/\\/g, '/').replace(/\/+$/, '') || '.';
     const history = { repoId, path: pathSpec, follow: follow && pathSpec !== '.' };
     const { target, wasOpen } = this.revealPreferred();
-    const location = target === 'undocked' ? 'panel' : this.dockedLocation;
-    if (this.getLayoutPrefs()[location].filtersHidden) void this.setLayoutPref('filtersHidden', false);
     const msg: HostToLogMsg = { type: 'LOG_SHOW_PATH_HISTORY', ...history };
 
     if (target === 'undocked') {

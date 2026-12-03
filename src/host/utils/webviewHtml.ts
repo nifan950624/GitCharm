@@ -56,13 +56,15 @@ export function getWebviewHtml(
     body.cursor-host { max-width: calc(100vw - 1px); }
 
     /* ── Themed checkboxes ──────────────────────────────────────────────────── */
+    /* Unchecked stays a muted border. Checked uses the theme button color, not the focus ring. */
     input[type="checkbox"] {
       appearance: none;
       -webkit-appearance: none;
-      width: 14px;
-      height: 14px;
-      border: 1.5px solid var(--vscode-focusBorder, #007fd4);
-      border-radius: 3px;
+      width: 12px;
+      height: 12px;
+      margin: 0 4px 0 0;
+      border: 1.5px solid color-mix(in srgb, var(--vscode-foreground) 38%, transparent);
+      border-radius: 2px;
       background: transparent;
       cursor: pointer;
       flex-shrink: 0;
@@ -71,22 +73,24 @@ export function getWebviewHtml(
       transition: background 0.12s, border-color 0.12s, box-shadow 0.12s;
     }
     input[type="checkbox"]:hover {
-      background: var(--vscode-focusBorder, #007fd4)22;
-      box-shadow: 0 0 0 2px var(--vscode-focusBorder, #007fd4)33;
+      border-color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+      background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
     }
     input[type="checkbox"]:checked,
-    input[type="checkbox"]:indeterminate {
-      background: var(--vscode-focusBorder, #007fd4);
-      border-color: var(--vscode-focusBorder, #007fd4);
+    input[type="checkbox"]:indeterminate,
+    input[type="checkbox"]:checked:hover,
+    input[type="checkbox"]:indeterminate:hover {
+      background: var(--vscode-button-background);
+      border-color: var(--vscode-button-background);
     }
     input[type="checkbox"]:checked::after {
       content: '';
       position: absolute;
-      left: 3px;
+      left: 2.5px;
       top: 0px;
-      width: 4px;
-      height: 8px;
-      border: 2px solid #fff;
+      width: 3.5px;
+      height: 7px;
+      border: 1.5px solid var(--vscode-button-foreground, #fff);
       border-top: none;
       border-left: none;
       transform: rotate(45deg);
@@ -94,11 +98,11 @@ export function getWebviewHtml(
     input[type="checkbox"]:indeterminate::after {
       content: '';
       position: absolute;
-      left: 2px;
-      top: 5px;
-      width: 8px;
+      left: 1.5px;
+      top: 3.5px;
+      width: 6px;
       height: 2px;
-      background: #fff;
+      background: var(--vscode-button-foreground, #fff);
       border-radius: 1px;
     }
     input[type="checkbox"]:focus-visible {
@@ -172,7 +176,7 @@ export function getWebviewHtml(
       border: 1px solid var(--vscode-panel-border); padding: 5px 10px; text-align: left;
     }
     .markdown-body th { font-weight: 600; background: rgba(127,127,127,0.08); }
-    .markdown-body input[type="checkbox"] { margin-right: 6px; }
+    .markdown-body input[type="checkbox"] { margin-right: 4px; }
 
     /* ── TipTap WYSIWYG editor (PR description) — reuses .markdown-body typography above, matches other inputs' font size ── */
     .gitcharm-tiptap-content { outline: none; min-height: 168px; font-size: 13px; line-height: 1.5; }

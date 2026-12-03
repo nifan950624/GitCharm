@@ -35,7 +35,6 @@ All commands are in the Command Palette under **GitCharm**. Some only appear whe
 | `GitCharm: Refresh Log` | Reloads the Log without fetching. |
 | `GitCharm: Compare Branches` / `Exit Compare Mode` | Shows only the commits one branch has and another doesn't, or goes back to the full Log. |
 | `GitCharm: Clear Filters` | Clears every active Log filter. |
-| `GitCharm: Show Filters` / `Hide Filters` | Shows or hides the Log filters bar. |
 | `GitCharm: Show Branch Sidebar` / `Hide Branch Sidebar` | Shows or hides the branch and tag sidebar. |
 | `GitCharm: Undock` | Undocks the Log Panel (with or without the Commit Panel) into an editor tab or a new window, for this session. |
 | `GitCharm: Set Default Log Location` | Chooses — and remembers — where the Log Panel opens: bottom panel, editor tab, or a new window. |
