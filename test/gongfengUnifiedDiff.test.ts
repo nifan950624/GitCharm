@@ -25,6 +25,13 @@ const UPDATE = [
 let api: {
   materializeUnifiedDiff: (patch: string, base: string) => { beforeContent: string; afterContent: string } | undefined;
   decodeFileContent: (data: { encoding?: string; content?: string } | undefined) => string;
+  mapGongfengChange: (file: {
+    old_path?: string | null;
+    new_path?: string | null;
+    new_file?: boolean;
+    renamed_file?: boolean;
+    deleted_file?: boolean;
+  }) => { path: string; oldPath?: string; status: 'added' | 'modified' | 'deleted' | 'renamed' };
 };
 let bundle = '';
 
@@ -118,4 +125,42 @@ test('file content decodes base64 regardless of encoding case', () => {
   const content = Buffer.from('alpha\n', 'utf8').toString('base64');
   assert.equal(api.decodeFileContent({ encoding: 'BASE64', content }), 'alpha\n');
   assert.equal(api.decodeFileContent({ content: '' }), '');
+});
+
+test('a deleted file keeps its old path instead of /dev/null', () => {
+  assert.deepEqual(api.mapGongfengChange({
+    old_path: 'src/app.ts',
+    new_path: '/dev/null',
+    deleted_file: true,
+  }), { path: 'src/app.ts', status: 'deleted' });
+});
+
+test('a deleted file is detected from /dev/null when the flag is absent', () => {
+  assert.deepEqual(api.mapGongfengChange({
+    old_path: 'src/gone.ts',
+    new_path: '/dev/null',
+  }), { path: 'src/gone.ts', status: 'deleted' });
+});
+
+test('an added file keeps its new path', () => {
+  assert.deepEqual(api.mapGongfengChange({
+    old_path: '/dev/null',
+    new_path: 'src/new.ts',
+    new_file: true,
+  }), { path: 'src/new.ts', status: 'added' });
+});
+
+test('a rename keeps both paths', () => {
+  assert.deepEqual(api.mapGongfengChange({
+    old_path: 'src/old.ts',
+    new_path: 'src/new.ts',
+    renamed_file: true,
+  }), { path: 'src/new.ts', oldPath: 'src/old.ts', status: 'renamed' });
+});
+
+test('an edit keeps the shared path', () => {
+  assert.deepEqual(api.mapGongfengChange({
+    old_path: 'src/app.ts',
+    new_path: 'src/app.ts',
+  }), { path: 'src/app.ts', status: 'modified' });
 });

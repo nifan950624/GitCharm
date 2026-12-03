@@ -8,7 +8,7 @@ import type {
 import { HttpJsonError } from '../httpJson';
 import { formatApiError } from '../formatApiError';
 import {
-  GONGFENG_PAGE_SIZE, GongfengClient, GongfengUser, asArray, avatarForUser, decodeFileContent, isNotFound, materializeUnifiedDiff, parseXTotal, projectId, projectWebBase,
+  GONGFENG_PAGE_SIZE, GongfengClient, GongfengUser, asArray, avatarForUser, decodeFileContent, isNotFound, mapGongfengChange, materializeUnifiedDiff, parseXTotal, projectId, projectWebBase,
 } from './gongfengApi';
 
 const CAPABILITIES: PullRequestCapabilities = {
@@ -53,8 +53,8 @@ interface RawMr {
 }
 
 interface RawFile {
-  old_path: string;
-  new_path: string;
+  old_path?: string | null;
+  new_path?: string | null;
   new_file?: boolean;
   renamed_file?: boolean;
   deleted_file?: boolean;
@@ -133,16 +133,8 @@ function mapUsers(host: string, users: Array<GongfengUser | null | undefined> | 
 }
 
 function mapFile(file: RawFile): ChangedFile {
-  const added = !!file.new_file || file.old_path === '/dev/null';
-  const deleted = !!file.deleted_file;
-  const renamed = !!file.renamed_file || (!added && !deleted && !!file.old_path && file.old_path !== file.new_path);
-  return {
-    path: file.new_path,
-    oldPath: renamed ? file.old_path : undefined,
-    status: added ? 'added' : deleted ? 'deleted' : renamed ? 'renamed' : 'modified',
-    additions: file.additions,
-    deletions: file.deletions,
-  };
+  const mapped = mapGongfengChange(file);
+  return { ...mapped, additions: file.additions, deletions: file.deletions };
 }
 
 export class GongfengProvider implements PullRequestProvider {
@@ -483,9 +475,9 @@ export class GongfengProvider implements PullRequestProvider {
     }
     for (const file of files) {
       const diff = file.diff ?? '';
-      const path = file.new_path || file.old_path;
-      if (path) this.patches.set(`${listKey}\0${path}`, diff);
-      if (file.old_path && file.old_path !== path) this.patches.set(`${listKey}\0${file.old_path}`, diff);
+      const mapped = mapFile(file);
+      if (mapped.path) this.patches.set(`${listKey}\0${mapped.path}`, diff);
+      if (mapped.oldPath && mapped.oldPath !== mapped.path) this.patches.set(`${listKey}\0${mapped.oldPath}`, diff);
     }
     this.patchLists.add(listKey);
   }

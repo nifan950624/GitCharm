@@ -150,6 +150,45 @@ export function isNotFound(err: unknown): boolean {
   return err instanceof HttpJsonError && err.status === 404;
 }
 
+/** Git's stand-in for the side of an add or delete that does not exist. Gongfeng puts it in `old_path` / `new_path`. */
+const DEV_NULL = '/dev/null';
+
+function realPath(path: string | null | undefined): string | undefined {
+  if (!path || path === DEV_NULL) return undefined;
+  return path;
+}
+
+export interface GongfengChangePaths {
+  path: string;
+  oldPath?: string;
+  status: 'added' | 'modified' | 'deleted' | 'renamed';
+}
+
+/**
+ * Path and status for one entry from a merge request changes list or a commit diff.
+ * A deletion's `new_path` is `/dev/null`; the file that was removed is `old_path`.
+ */
+export function mapGongfengChange(file: {
+  old_path?: string | null;
+  new_path?: string | null;
+  new_file?: boolean;
+  renamed_file?: boolean;
+  deleted_file?: boolean;
+}): GongfengChangePaths {
+  const oldPath = realPath(file.old_path);
+  const newPath = realPath(file.new_path);
+  const added = !!file.new_file || file.old_path === DEV_NULL;
+  const deleted = !!file.deleted_file || file.new_path === DEV_NULL;
+  const renamed = !!file.renamed_file || (!added && !deleted && !!oldPath && !!newPath && oldPath !== newPath);
+  const status = added ? 'added' : deleted ? 'deleted' : renamed ? 'renamed' : 'modified';
+  const mapped: GongfengChangePaths = {
+    path: (status === 'deleted' ? oldPath : newPath) ?? newPath ?? oldPath ?? '',
+    status,
+  };
+  if (renamed && oldPath) mapped.oldPath = oldPath;
+  return mapped;
+}
+
 export function decodeFileContent(data: { encoding?: string; content?: string } | undefined): string {
   const content = data?.content;
   if (!content) return '';
