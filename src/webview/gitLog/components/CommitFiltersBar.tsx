@@ -222,7 +222,7 @@ function DebouncedInput({ value, placeholder, icon, onChange, width, minWidth = 
 }
 
 /** "Branch" until a value is set, then "Branch: main ×". Menus add a chevron while empty. */
-function FilterChip({ label, value, displayValue, open, chevron, title, onClick, onClear }: {
+function FilterChip({ label, value, displayValue, open, chevron, title, onClick, onClear, icon, accent }: {
   label: string;
   value: string;
   /** Chip text when it should stay shorter than `value`. The tooltip keeps `value`. */
@@ -232,9 +232,13 @@ function FilterChip({ label, value, displayValue, open, chevron, title, onClick,
   title?: string;
   onClick: () => void;
   onClear?: () => void;
+  /** Leading icon. Compare chips use it, tinted with `accent`. */
+  icon?: string;
+  /** Tints the icon and the text, so the two compare sides stay distinct. */
+  accent?: string;
 }) {
   const shown = displayValue ?? value;
-  const text = shown ? `${label}: ${shown}` : label;
+  const text = label ? (shown ? `${label}: ${shown}` : label) : shown;
   return (
     <button
       type="button"
@@ -243,7 +247,10 @@ function FilterChip({ label, value, displayValue, open, chevron, title, onClick,
       style={styles.filterChip(open)}
       onClick={onClick}
     >
-      <span style={styles.filterChipText}>{text}</span>
+      {icon && (
+        <Codicon name={icon} style={{ fontSize: '12px', flexShrink: 0, opacity: accent ? 1 : 0.7, color: accent }} />
+      )}
+      <span style={{ ...styles.filterChipText, ...(accent ? { color: accent } : null) }}>{text}</span>
       {value && onClear ? (
         <span style={styles.fieldClear} onClick={e => { e.stopPropagation(); onClear(); }}>
           <Codicon name="close" style={{ fontSize: '10px' }} />
@@ -361,6 +368,7 @@ function CompareControls({ compare, branches, tags, repos, reposInView, isLight,
   return (
     <div style={styles.compareGroup}>
       <BranchTagPicker
+        compact
         value={compare.target}
         branches={branches}
         tags={tags}
@@ -380,6 +388,7 @@ function CompareControls({ compare, branches, tags, repos, reposInView, isLight,
         onClick={() => onChange({ ...compare, mode: nextMode })}
       />
       <BranchTagPicker
+        compact
         value={compare.base}
         branches={branches}
         tags={tags}
@@ -387,7 +396,7 @@ function CompareControls({ compare, branches, tags, repos, reposInView, isLight,
         onChange={base => onChange({ ...compare, base })}
         isLight={isLight}
         allLabel={baseDefaultLabel}
-        placeholder={baseDefaultLabel}
+        placeholder={defaultName || l10n.t('Default')}
         titleText={baseTitle}
         accentColor={COMPARE_SIDE_COLORS.base}
       />
@@ -451,7 +460,7 @@ function BranchTagPicker({ value, branches, tags, repos, onChange, width, isLigh
   titleText?: string;
   /** Colors the icon and label: a compare side's color. */
   accentColor?: string;
-  /** Icon until a ref is chosen, then a short chip. Compare mode keeps the full field. */
+  /** A borderless chip, like the other filters. Compare uses this too, tinted by `accentColor`. */
   compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -491,11 +500,14 @@ function BranchTagPicker({ value, branches, tags, repos, onChange, width, isLigh
     <div ref={wrapRef} style={width ? { position: 'relative', width, maxWidth: width } : compact ? styles.chipSlot : styles.comparePicker}>
       {compact ? (
         <FilterChip
-          label={l10n.t('Branch')}
+          label={accentColor ? '' : l10n.t('Branch')}
           value={value}
+          displayValue={accentColor && !value ? placeholder : undefined}
           open={open}
           chevron
           title={value || titleText}
+          icon={accentColor ? buttonIcon : undefined}
+          accent={accentColor}
           onClick={() => setOpen(o => !o)}
           onClear={() => onChange('')}
         />
@@ -1346,7 +1358,7 @@ const styles = {
   compareGroup: {
     display: 'flex',
     alignItems: 'center',
-    gap: '6px',
+    gap: '2px',
     flex: '0 1 auto',
     minWidth: 0,
   } as React.CSSProperties,
@@ -1355,9 +1367,10 @@ const styles = {
     alignItems: 'center',
     gap: '4px',
     flexShrink: 0,
-    padding: '2px 4px',
+    height: '24px',
+    padding: '0 4px',
     border: 'none',
-    borderRadius: '3px',
+    borderRadius: '4px',
     background: 'transparent',
     color: 'var(--vscode-foreground)',
     cursor: 'pointer',

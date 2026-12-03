@@ -85,6 +85,11 @@ export function WorkingTreeBranchDiff({ label, groups, repos, iconTheme, onShowD
     onShowDiff(file);
   };
 
+  const showDirDiff = (dirPath: string, dirFiles: WorkingTreeDiffFile[]) => {
+    setMenu(null);
+    onShowDirDiff(dirPath, dirFiles);
+  };
+
   const renderTree = (treeFiles: WorkingTreeDiffFile[], dirPrefix: string) => (
     <GenericFileTree<WorkingTreeDiffFile>
       files={treeFiles}
@@ -113,10 +118,14 @@ export function WorkingTreeBranchDiff({ label, groups, repos, iconTheme, onShowD
   return (
     <div style={styles.container}>
       <div style={styles.header}>
-        <div style={styles.title}>{l10n.t('"{0}" vs Working Tree', label)}</div>
-        <button type="button" style={styles.close} title={l10n.t('Close')} onClick={onClose}>
-          <Codicon name="close" style={{ fontSize: '16px' }} />
-        </button>
+        <div style={styles.title}>
+          {l10n.t('"{0}" vs Working Tree', label)}
+        </div>
+        <div style={styles.headerActions}>
+          <button type="button" style={styles.close} title={l10n.t('Close')} onClick={onClose}>
+            <Codicon name="close" style={{ fontSize: '16px' }} />
+          </button>
+        </div>
       </div>
       <div style={styles.toolbar}>
         <span style={styles.count}>{plural(files.length, l10n.t('1 file'), l10n.t('{0} files', files.length))}</span>
@@ -166,7 +175,7 @@ export function WorkingTreeBranchDiff({ label, groups, repos, iconTheme, onShowD
           onClose={() => setMenu(null)}
           onShowDiff={() => {
             if (menu.kind === 'file') showDiff(menu.file);
-            else { setMenu(null); onShowDirDiff(menu.dirPath, menu.files); }
+            else showDirDiff(menu.dirPath, menu.files);
           }}
           onGetFromBranch={() => {
             if (menu.kind === 'file') { setMenu(null); onGetFromBranch(menu.file); }
@@ -255,6 +264,12 @@ const styles = {
     fontWeight: 600,
     lineHeight: '18px',
   },
+  headerActions: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '2px',
+    flexShrink: 0,
+  } as React.CSSProperties,
   close: {
     background: 'transparent',
     border: 'none',
