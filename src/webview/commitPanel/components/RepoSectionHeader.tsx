@@ -3,17 +3,17 @@ import { Codicon } from '../../shared/Codicon';
 
 /**
  * The header of a repository's section in the Shelf and Stash tabs: a chevron that
- * collapses the section, the repo's dot (or icon when it's the only repo), its name, the
+ * collapses the section, the repo's dot when the workspace has more than one, its name, the
  * worktree branch when it is one, and on the right how many entries it holds. The only
- * repo listed can't be collapsed — there'd be nothing left in the tab. The neutral look
- * (repo icon, no color) is for a workspace with a single repo, not merely a single one listed.
+ * repo listed can't be collapsed — there'd be nothing left in the tab. A workspace with a
+ * single repo gets the neutral background and no mark before the name, like Changes.
  */
 export function RepoSectionHeader({ repoName, repoColor, singleRepo, plain, worktreeBranch, expanded, onToggle, count, countTitle }: {
   repoName: string;
   repoColor: string;
   /** The only repo listed: always open, no chevron. */
   singleRepo: boolean;
-  /** The workspace's only repo: repo icon and neutral background instead of its color and dot. */
+  /** The workspace's only repo: neutral background and no mark before the name. */
   plain: boolean;
   worktreeBranch?: string;
   expanded: boolean;
@@ -35,10 +35,7 @@ export function RepoSectionHeader({ repoName, repoColor, singleRepo, plain, work
       } : {})}
     >
       {collapsible && <Codicon name={expanded ? 'chevron-down' : 'chevron-right'} style={css.chevron} />}
-      {plain
-        ? <Codicon name="repo" style={css.repoIcon} />
-        : <span style={css.dot(repoColor)} />
-      }
+      {!plain && <span style={css.dot(repoColor)} />}
       <span style={css.repoName}>{repoName}</span>
       {worktreeBranch && (
         <span style={css.worktreeBadge}>
@@ -66,7 +63,6 @@ const css = {
   }),
   chevron: { fontSize: '12px', opacity: 0.6, flexShrink: 0 } as React.CSSProperties,
   dot: (color: string): React.CSSProperties => ({ width: 8, height: 8, borderRadius: '50%', background: color, flexShrink: 0 }),
-  repoIcon: { fontSize: '13px', opacity: 0.7, flexShrink: 0 } as React.CSSProperties,
   repoName: {
     fontSize: '11px', fontWeight: 'bold' as const, opacity: 0.9, textTransform: 'uppercase' as const, letterSpacing: '0.04em',
     minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const, flexShrink: 1,

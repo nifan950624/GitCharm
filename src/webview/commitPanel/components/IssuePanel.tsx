@@ -10,7 +10,7 @@ import { plural } from '../../shared/l10n';
 
 interface Props {
   repos: RepoIssues[];
-  /** The workspace's only repo: neutral repo headers (repo icon, no color). */
+  /** The workspace's only repo: a neutral header with no mark before the name. */
   plainHeaders?: boolean;
   loading: boolean;
   loadingMore: Record<string, boolean>;
@@ -123,7 +123,7 @@ function RepoSection({ repo, multiRepo, singleRepo, plain = false, isLast = fals
         {isCollapsible && (
           <Codicon name={isExpanded ? 'chevron-down' : 'chevron-right'} style={{ fontSize: '12px', opacity: 0.6, flexShrink: 0 }} />
         )}
-        {plain ? <Codicon name="repo" style={css.repoIcon} /> : <span style={css.dot(repo.repoColor)} />}
+        {!plain && <span style={css.dot(repo.repoColor)} />}
         <span style={css.repoName}>{repo.repoName}</span>
         {repo.pending && <Codicon name="loading" className="codicon-modifier-spin" style={{ fontSize: '11px', opacity: 0.5, flexShrink: 0 }} />}
         <div style={{ marginLeft: 'auto', display: 'flex', gap: '2px' }} onClick={e => e.stopPropagation()}>

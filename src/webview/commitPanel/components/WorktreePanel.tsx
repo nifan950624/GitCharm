@@ -19,7 +19,7 @@ interface RepoWorktrees {
 
 interface Props {
   repos: RepoWorktrees[];
-  /** The workspace's only repo: neutral repo headers (repo icon, no color). Otherwise each keeps its color and dot, even as the only one listed. */
+  /** The workspace's only repo: a neutral header with no mark before the name. Otherwise each keeps its color and dot, even as the only one listed. */
   plainHeaders?: boolean;
   loading: boolean;
   error: string | null;
@@ -189,10 +189,7 @@ function RepoSection({ repo, multiRepo, singleRepo, plain = false, isLast = fals
           {isCollapsible && (
             <Codicon name={sectionCollapsed ? 'chevron-right' : 'chevron-down'} style={{ fontSize: '12px', opacity: 0.6, flexShrink: 0 }} />
           )}
-          {plain
-            ? <Codicon name="repo" style={css.repoIcon} />
-            : <span style={css.dot(repo.repoColor)} />
-          }
+          {!plain && <span style={css.dot(repo.repoColor)} />}
           <span style={css.repoName}>{repo.repoName}</span>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: '2px' }} onClick={e => e.stopPropagation()}>
             {hasPrunable && (
@@ -306,7 +303,6 @@ const css = {
     position: 'sticky', top: 0, zIndex: 1,
   }),
   dot: (color: string): React.CSSProperties => ({ width: 8, height: 8, borderRadius: '50%', background: color, flexShrink: 0 }),
-  repoIcon: { fontSize: '13px', opacity: 0.7, flexShrink: 0 } as React.CSSProperties,
   repoName: {
     fontSize: '11px', fontWeight: 'bold' as const, opacity: 0.9, textTransform: 'uppercase' as const, letterSpacing: '0.04em',
     minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const, flexShrink: 1,

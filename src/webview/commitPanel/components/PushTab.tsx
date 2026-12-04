@@ -34,7 +34,7 @@ interface Props {
   onOpenChanges: (repoId: string, hash: string) => void;
   onViewCombinedDiff: (repoId: string, hashes: string[]) => void;
   onBranchClick: (repoId: string) => void;
-  /** The workspace's only repo: neutral repo headers (repo icon, no color). Otherwise each keeps its color and dot, even as the only one listed. */
+  /** The workspace's only repo: a neutral header with no mark before the name. Otherwise each keeps its color and dot, even as the only one listed. */
   plainHeaders?: boolean;
 }
 
@@ -519,10 +519,7 @@ function RepoSection({ repoStatus, repoMeta, unpushed, canPush, canPull, onPush,
         )}
         <div style={{ ...styles.headerMain(!singleRepo && collapsible), cursor: collapsible ? 'pointer' : 'default' }} onClick={collapsible ? toggleExpanded : undefined}>
           {collapsible && <Codicon name={expanded ? 'chevron-down' : 'chevron-right'} style={{ fontSize: '12px', opacity: 0.7, flexShrink: 0 }} />}
-          {plain
-            ? <Codicon name="repo" style={{ fontSize: '13px', opacity: 0.7, flexShrink: 0 }} />
-            : <span style={styles.dot(repoColor)} />
-          }
+          {!plain && <span style={styles.dot(repoColor)} />}
           <span style={styles.repoName}>{repoName}</span>
           <span
             style={{ ...styles.branchBadge(branchClr, branchHovered), cursor: 'pointer' }}

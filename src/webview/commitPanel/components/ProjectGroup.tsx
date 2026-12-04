@@ -196,7 +196,6 @@ export function SingleRepoHeader({ repoStatus, repoName, repoColor, isSubmodule,
       onMouseLeave={() => setHovered(false)}
     >
       <div style={styles.headerMain} onClick={() => onBranchClick(repoId)}>
-        <Codicon name="repo" style={styles.repoIcon} />
         <span style={styles.name}>
           {isWorktree && mainWorktreePath ? mainWorktreePath.split('/').pop() ?? repoName : repoName}
         </span>
@@ -268,11 +267,6 @@ const styles = {
     background: color,
     flexShrink: 0,
   }),
-  repoIcon: {
-    fontSize: '13px',
-    opacity: 0.7,
-    flexShrink: 0,
-  } as React.CSSProperties,
   name: {
     overflow: 'hidden',
     textOverflow: 'ellipsis',

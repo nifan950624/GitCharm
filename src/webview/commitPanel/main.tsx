@@ -1106,14 +1106,14 @@ function App() {
   const metaMap = new Map(store.repoMetas.map(m => [m.id, m]));
   const multiRepo = repos.length >= 1;
   const changesMultiRepo = changesRepos.length >= 1;
-  // The neutral repo-header look (repo icon, no color) is for a workspace with one repo; a
+  // A workspace with one repo gets a neutral header and no mark before the name; a
   // single repo left after a filter (no changes, nothing shelved…) keeps its color and dot.
   const workspaceSingleRepo = allRepos.length === 1;
 
   // The Shelf lists only the repos that have entries (or an error to show), so the tab
   // needs every repo's list — not only those of the panels on screen, which used to load
   // their own on mount. Repos that turn out empty are left out, and the tab says so when none
-  // remain. The only repo listed is shown as the single one: open, with the repo icon.
+  // remain. The only repo listed is shown as the single one: open, with no mark before the name.
   const repoIdsKey = repos.map(r => r.repoId).join('\n');
   useEffect(() => {
     if (activeTab === 'shelf') repos.forEach(r => { if (!(r.repoId in shelveMap) && !shelveLoading[r.repoId]) requestShelveList(r.repoId); });
