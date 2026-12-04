@@ -1,187 +1,199 @@
 <p align="center">
-  <img src="media/icons/gitcharm.png" alt="GitCharm" width="160">
+  <img src="media/icons/gitcharm-plus.png" alt="GitCharm Plus" width="160">
 </p>
 
-<h1 align="center">GitCharm</h1>
+<h1 align="center">GitCharm Plus</h1>
 
 <p align="center">
-  Your whole Git workflow in one place.<br>
-  <sub>Inspired by IntelliJ/JetBrains IDEs</sub>
+  <strong>中文</strong> |
+  <a href="https://github.com/nifan950624/GitCharm/blob/main/README.en.md">English</a>
+</p>
+
+<p align="center">
+  <strong>给 VS Code 的 JetBrains 风格 Git。</strong><br>
+  提交工具窗口、变更列表、Shelf，以及带提交图的日志——<br>
+  和 IntelliJ IDEA、WebStorm、PyCharm、PhpStorm 里用的是同一套位置。
 </p>
 
 <p align="center">
   <img alt="VS Code" src="https://img.shields.io/badge/VS%20Code-1.93%2B-007ACC">
-  <img alt="Node" src="https://img.shields.io/badge/Node-18%2B-339933">
+  <img alt="JetBrains 风格" src="https://img.shields.io/badge/style-JetBrains-1C1E24">
   <img alt="License" src="https://img.shields.io/badge/License-GPL--3.0-red">
 </p>
 
-GitCharm brings a JetBrains-style Git experience to VS Code: a focused Commit Panel, a Log Panel with graph, interactive rebase, shelves, and pull requests and issues for every major forge — across every repository and submodule in your workspace.
+GitCharm Plus 把 JetBrains IDE 里的 Git 工作流放到 VS Code：一个提交工具窗口用来提交，一个 Git 工具窗口用来看历史。它是独立项目，与 JetBrains 没有关联，也未获其认可。IntelliJ IDEA、WebStorm、PyCharm、PhpStorm 和 JetBrains 是 JetBrains s.r.o. 的商标。
 
-This repository was migrated from [RioNoir/GitCharm](https://github.com/RioNoir/GitCharm) and is maintained here as a separate fork. The upstream project stays at that address.
+| 在 JetBrains IDE 里 | 在 GitCharm Plus 里 |
+|:--|:--|
+| 提交工具窗口（`Alt+0`） | 活动栏里的 **GitCharm Plus**：本地更改、提交说明、提交、提交并推送 |
+| 变更列表 | 变更列表视图：具名列表，文件可以拖过去 |
+| Shelf | Shelf 页：补丁搁置在仓库外面，可以部分还原 |
+| Git 工具窗口 / 日志（`Alt+9`） | 底部面板里的 **GitCharm Plus 日志**：提交图、分支和标签 |
+| 注解（Annotate） | Git 注解：行内 blame 和行尾虚影文字，并链到日志 |
+| 交互式变基 | 交互式变基编辑器：pick、reword、edit、squash、fixup、drop，可拖动排序 |
 
-<img src="media/screenshots/full.png" alt="GitCharm">
+## 这是一个 fork
 
-## ✨ Features
+GitCharm Plus 从 [RioNoir/GitCharm](https://github.com/RioNoir/GitCharm) fork 而来，仓库单独维护，也单独发布。市场上的 `RioNoir.gitcharm` 和 `liugui.git-charm` 是另外两个也叫 GitCharm 的扩展。本扩展的标识是 **GitCharm Plus**（`nifan950624.gitcharm-plus`）。
 
-### 📝 Commit Panel
+设置项和命令 ID 仍以 `gitcharm.` 开头，已有配置可以继续用。
 
-- Tree or flat list of changes with inline diff preview; commit only the files you select, even across several repositories at once.
-- Per-file actions: open, rollback, delete, add to `.gitignore`, compare with a branch, tag or commit.
-- **Commit**, **Commit & Push**, **Amend** — and when there's nothing left to commit, the button becomes **Publish Branch** or **Sync Changes**. If your branch and the remote have diverged, it asks whether to pull, rebase or force push (`--force-with-lease`).
-- Three view modes, chosen on first install:
+## 相对上游已做的优化
 
-  | Mode | Description |
+在上游功能之上，这个 fork 已经改过这些地方：
+
+- **工蜂。** 现有的拉取请求和议题面板可以直接看工蜂的合并请求和议题，显示工蜂头像，并从源分支检出合并请求。删除的文件显示真实路径。新建合并请求时，标题默认用最新一条提交说明。
+- **日志。** 分支列表和提交列表分开搜索，筛选条保持可见。分支对比用紧凑的彩色标签。提交图可以关掉。文件和文件夹历史会跟着重命名过滤路径。从注解跳进日志时停在那条提交上。打开差异时复用同一个编辑器标签。
+- **提交与搁置。** 提交框可以关掉 Git hooks。搁置改动用 Shelf，不再提供 Stash 页。修订提交可以沿用上一次的说明和文件。
+- **变基与推送。** 在没有暴露 rebase API 的编辑器（例如 Cursor）里也能变基。索引里已有暂存文件时也可以开始变基。远端钩子拒绝推送时，提示里是远端给出的原因。保存文件时不再为了计算领先/落后而走一遍整段历史。
+- **界面。** 分组标题旁不再放图标。差异操作收进文件工具栏的同一行，不再浮在视图切换上面。日志的筛选条保持展开，搜索框改成和其他输入框一样的直角。分支对比改用主题里的蓝和紫，避免两侧同色、分不清在比哪一边。注解上的跳转只留文字。
+- **去掉的部分。** 内置 AI（生成提交说明、解释差异、处理冲突、写拉取请求标题）和给编程助手用的 MCP 服务已经移除。冲突仍用 VS Code 的三方合并编辑器。
+
+## ✨ 功能
+
+### 📝 提交工具窗口
+
+- 更改可以按树或平铺列出，并在行内预览差异。可以只提交勾选的文件，一次覆盖多个仓库。
+- 单个文件可以打开、回滚、删除、加入 `.gitignore`，或与分支、标签、提交比较。
+- **提交**、**提交并推送**、**修订**。没有可提交内容时，按钮变成 **发布分支** 或 **同步更改**。本地和远端分叉时，会询问拉取、变基，或使用 `--force-with-lease` 强制推送。
+- 首次安装时选择一种视图：
+
+  | 模式 | 说明 |
   |:--|:--|
-  | **Simplified** | Staged and unstaged changes grouped per repository (default) |
-  | **Changelists** | PhpStorm-style named changelists; drag files between them |
-  | **VS Code** | Native-style Staged Changes / Changes with inline stage/unstage |
+  | **简化** | 按仓库分组显示已暂存和未暂存的更改（默认） |
+  | **变更列表** | PhpStorm 风格的具名变更列表，文件可以在列表之间拖动 |
+  | **VS Code** | 原生风格的已暂存更改 / 更改，在列表里暂存和取消暂存 |
 
-- Tabs for **Sync** (commits to push and pull, with badges), **Shelf**, **Worktrees**, **Pull Requests** and **Issues** — each one can be hidden or reordered.
+- 页签包括 **同步**（待推送和待拉取的提交，带角标）、**Shelf**、**工作树**、**拉取请求** 和 **议题**。每个页签都可以隐藏或调整顺序。
 
-<img src="media/screenshots/view_mode.png" alt="GitCharm view modes">
+### 📜 Git 工具窗口
 
-### 📜 Log Panel
+- 提交图，旁边是分支和标签。按文本、作者、分支、日期和仓库过滤时，会搜索整段历史。
+- 提交详情里按文件看差异，可以从单个文件 **拣选所选更改**。
+- **比较分支**（⇄）只显示一边有、另一边没有的提交。默认比较的是当前分支相对于 `main` 多出来的提交。
+- **合并查看更改**：选中多条提交（可以跨仓库），一起看它们改了什么。选中两条时，**快照** 用来对比这两条。
+- 图的最上方有一行实时的 **未提交的更改**。
+- 侧栏里可以对分支检出、合并、变基、重命名、删除、推送、拉取，也可以一次在所有仓库里建分支。标签可以从提交的右键菜单创建、合并、推送和删除。
+- 作者头像来自已连接的代码托管。不会把邮箱发给第三方。
+- 日志可以单独卸到编辑器标签或新窗口，也可以和提交面板一起卸出，并设置默认打开位置。
 
-- Commit graph with a branch and tag sidebar; filters by text, author, branch, date and repository search the whole history.
-- Commit details with per-file diffs, and **Cherry-Pick Selected Changes** from a single file.
-- **Compare Branches** (⇄) shows only the commits one branch has and the other doesn't — by default, what your branch has that `main` doesn't yet.
-- **Combined changes**: select several commits — even across repositories — and see what they change together. With two commits, **Snapshots** diffs one against the other.
-- A live **Uncommitted changes** row on top of the graph.
-- Branch operations from the sidebar: checkout, merge, rebase, rename, delete, push, pull, and create a branch in every repository at once. Tags can be created, merged, pushed and deleted from the commit context menu.
-- Author avatars from your connected forge — no email address is sent to third parties.
-- Undock the Log (alone or with the Commit Panel) into an editor tab or a separate window, and choose where it opens by default.
+### 🔁 交互式变基
 
-<img src="media/screenshots/log_options.png" alt="GitCharm log panel">
+编辑器按 IntelliJ 的方式排列：**pick**、**reword**、**edit**、**squash**、**fixup**、**drop**（也可以用 P/R/E/S/F/D）。用拖动或 Alt+上/下调整顺序，变基开始前就写好新说明。这样 git 只会在 **Edit** 和冲突时停下来。
 
-### 🔁 Interactive Rebase
+可以从日志里的某条提交、侧栏里的分支，或命令 **GitCharm Plus: Interactive Rebase…** 开始。已经推送过的提交会事先标出。未提交的更改会先搁置，变基结束后再恢复。配置 `git config --global sequence.editor "code --wait"` 后，终端里的 `git rebase -i` 也会打开这个编辑器。
 
-An IntelliJ-style editor: **pick**, **reword**, **edit**, **squash**, **fixup** or **drop** commits (also with the P/R/E/S/F/D keys), reorder them by drag and drop or Alt+Up/Down, and write new messages before the rebase even starts — so git only stops for **Edit** and on conflicts.
+### 🔀 拉取请求与 🐞 议题
 
-Start it from a commit in the Log, from a branch in the sidebar, or with **GitCharm: Interactive Rebase…**. Pushed commits are pointed out before you start, and uncommitted changes can be set aside and restored around the rebase. With `git config --global sequence.editor "code --wait"`, a `git rebase -i` from the terminal opens the same editor.
+支持 **GitHub、GitLab、Bitbucket Cloud、Gitea/Forgejo、Azure DevOps 和 Azure DevOps Server 2020+**（含自建实例），从远程地址自动识别。可以用 VS Code 的 GitHub 或 Microsoft 账号登录，也可以用个人访问令牌。
 
-<img src="media/screenshots/interactive_rebase.png" alt="GitCharm interactive rebase">
+- 不离开 VS Code 即可浏览、过滤和搜索拉取请求与议题：打开的、我的、分配给我的、请我评审的、提到我的。
+- 用 Markdown 编辑器创建拉取请求（支持 `@` 提及和表格），并实时预览差异。
+- 详情里有活动时间线、评论、评审人、标签、CI 检查、带差异的更改文件、提交，以及 **合并**（可选策略）和 **检出**。
+- 从议题可以 **创建分支**（名称来自 `gitcharm.issues.branchNameTemplate`），或在提交说明里插入 `#42`、`Fixes #42`。
+- 在 Azure DevOps 上，议题页列出任意流程模板的工作项。
 
-### 🔀 Pull Requests & 🐞 Issues
+### 🗂️ 多仓库工作区
 
-Works with **GitHub, GitLab, Bitbucket Cloud, Gitea/Forgejo, Azure DevOps and Azure DevOps Server 2020+** (self-hosted instances included), detected from the remote URL. Sign in with your VS Code GitHub or Microsoft account, or use a personal access token.
+- 自动发现嵌套仓库和子模块，深度和忽略目录可以配置。
+- 所有仓库共用一套提交、同步和分支操作。
+- 每个仓库在图和提交面板里有自己的颜色。点一下可以把日志滤到某一个仓库。
+- 不需要的仓库可以隐藏，按工作区记住。
 
-- Browse, filter and search pull requests and issues without leaving VS Code: open, mine, assigned to me, review requested, mentioning me.
-- Create pull requests with a Markdown editor (`@` mentions, tables) and a live diff preview.
-- Full detail view: activity timeline, comments, reviewers, labels, CI checks, changed files with diffs, commits, **Merge** (with strategy choice) and **Checkout**.
-- From an issue: **Create Branch** (named from `gitcharm.issues.branchNameTemplate`), or insert `#42` or `Fixes #42` in the commit message.
-- On Azure DevOps, the Issues tab lists work items of any process template.
+### 🧰 其他
 
-<img src="media/screenshots/pull_requests.png" alt="GitCharm pull requests">
+- **Shelf**：以补丁形式把搁置保存在仓库外面，可以部分还原。
+- **工作树**：在单独的页签里创建、打开、锁定、移除和清理。
+- **状态栏 Git 菜单**：一次对所有仓库 fetch、pull、push、sync，并按仓库管理分支、标签和远程。
+- **Git 配置档案**：按工作区切换提交用的身份（`user.name` / `user.email`）。
+- **Git 注解**：行内 blame 列和行尾虚影文字，并链到日志。
+- **冲突**：用 VS Code 的三方合并编辑器解决。
+- **受保护分支**：向这些分支提交或推送前会先询问，强制推送会被拒绝。
+- **失去远程的分支**：本地分支的远程被删掉时会通知。
 
-<img src="media/screenshots/issues.png" alt="GitCharm issues">
+### ⚙️ 设置页
 
-### 🗂️ Multi-Repository Workspaces
+从 **GitCharm Plus: Settings** 配置。页面按 VS Code 自己的设置编辑器来排，带搜索、用户/工作区范围，以及每个分类的实时预览，其中包括连接代码托管账号的 **云集成**。
 
-- Nested repositories and submodules discovered automatically, with configurable depth and ignored folders.
-- One commit flow, one sync and one set of branch actions across all repositories.
-- Per-repository colors in the graph and the Commit Panel; filter the Log to one repository with a click.
-- Hide repositories you don't need — remembered per workspace.
+## 📦 安装
 
-### 🧰 And More
+从 [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=nifan950624.gitcharm-plus) 安装 **GitCharm Plus**，或在扩展视图里搜索 **GitCharm Plus**。工作区里有 Git 仓库时会自动激活。
 
-- **Shelve**: patch-based shelves kept outside the repository, with partial unshelve.
-- **Worktrees**: create, open, lock, remove and prune them from their own tab.
-- **Git Menu** in the status bar: fetch, pull, push and sync every repository at once, plus branches, tags and remotes per repository.
-- **Git Profiles**: switch the identity (`user.name` / `user.email`) you commit with, per workspace.
-- **Git Annotations**: inline blame columns and end-of-line ghost text, linked to the Log.
-- **Conflict resolution** in VS Code's 3-way merge editor.
-- **Protected branches**: committing or pushing to them asks first, force pushing is refused.
-- **Orphaned branches**: get notified when a local branch has lost its remote one.
+**要求：** VS Code `1.93` 或更高版本，以及 Git。
 
-<img src="media/screenshots/shelf_stash_push.png" alt="GitCharm shelf">
+### 从源码安装
 
-<img src="media/screenshots/git_annotations.png" alt="GitCharm annotations">
-
-### ⚙️ Settings Page
-
-Everything is configured from **GitCharm: Settings**, a dedicated page styled after VS Code's own Settings editor, with search, User/Workspace scopes and a live preview for each category — including the **Cloud Integrations** that connect your forge accounts.
-
-<img src="media/screenshots/cloud_integrations.png" alt="GitCharm settings and cloud integrations">
-
-## 📦 Installation
-
-Install this fork from a VSIX built in this repository (`Extensions: Install from VSIX…`). It activates automatically when the workspace contains a Git repository. The Marketplace item `RioNoir.gitcharm` is the upstream extension, not this fork.
-
-**Requirements:** VS Code `1.93` or newer and Git.
-
-### From source
-
-With Node.js `18` or newer:
+需要 Node.js `18` 或更高版本：
 
 ```bash
 npm install
 npm run build
 npm run package
-code --install-extension gitcharm-<version>.vsix
+code --install-extension gitcharm-plus-<version>.vsix
 ```
 
-To work on GitCharm itself, see [CONTRIBUTING.md](CONTRIBUTING.md).
+参与 GitCharm Plus 本身的开发，见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-## 🚀 Getting Started
+## 🚀 开始使用
 
-1. Open **GitCharm** in the Activity Bar to commit, and **GitCharm Log** in the bottom panel to browse history.
-2. Click the branch in the status bar for the Git Menu, and the profile next to it to switch identity.
-3. Run **GitCharm: Settings** to connect your GitHub, GitLab, Bitbucket, Gitea or Azure DevOps account.
+1. 在活动栏打开 **GitCharm Plus** 做提交，在底部面板打开 **GitCharm Plus 日志** 看历史。
+2. 点状态栏上的分支打开 Git 菜单，点旁边的档案切换身份。
+3. 运行 **GitCharm Plus: Settings**，连接 GitHub、GitLab、Bitbucket、Gitea 或 Azure DevOps 账号。
 
-## ⌨️ Commands & Shortcuts
+## ⌨️ 命令与快捷键
 
-| Shortcut | macOS | Command |
+| 快捷键 | macOS | 命令 |
 |:--|:--|:--|
-| `Ctrl+Alt+L` | `Cmd+Alt+L` | `GitCharm: Focus Log Panel` |
-| `Ctrl+Alt+K` | `Cmd+Alt+K` | `GitCharm: Commit` |
+| `Ctrl+Alt+L` | `Cmd+Alt+L` | `GitCharm Plus: Focus Log Panel` |
+| `Ctrl+Alt+K` | `Cmd+Alt+K` | `GitCharm Plus: Commit` |
 
-Some of the most useful commands:
+常用命令：
 
-| Command | Description |
+| 命令 | 说明 |
 |:--|:--|
-| `GitCharm: Branch Menu` | Opens the Git Menu. |
-| `GitCharm: Fetch All Remotes` | Fetches all remotes across all repositories. |
-| `GitCharm: Pull All (Update Project)` | Pulls all repositories, with merge or rebase. |
-| `GitCharm: Push All` / `Sync All (Pull + Push)` | Pushes, or pulls then pushes, every repository. |
-| `GitCharm: Interactive Rebase...` | Rebases the current branch interactively. |
-| `GitCharm: Show File History` | Shows the Git history of the active file. |
-| `GitCharm: Compare with...` | Diffs a file or folder against a branch, tag, or commit. |
-| `GitCharm: Toggle Git Annotations` | Shows or hides inline blame in the active editor. |
-| `GitCharm: Undock` | Moves the Log Panel to an editor tab or a new window. |
-| `GitCharm: Switch Git Profile` | Switches the Git identity for the workspace. |
-| `GitCharm: Settings` | Opens the GitCharm settings page. |
-| `GitCharm: Show Output Log` | Opens the GitCharm log, useful when reporting a bug. |
+| `GitCharm Plus: Branch Menu` | 打开 Git 菜单。 |
+| `GitCharm Plus: Fetch All Remotes` | 对所有仓库的全部远程执行 fetch。 |
+| `GitCharm Plus: Pull All (Update Project)` | 拉取所有仓库，可选合并或变基。 |
+| `GitCharm Plus: Push All` / `Sync All (Pull + Push)` | 推送所有仓库，或先拉取再推送。 |
+| `GitCharm Plus: Interactive Rebase...` | 对当前分支做交互式变基。 |
+| `GitCharm Plus: Show File History` | 显示当前文件的 Git 历史。 |
+| `GitCharm Plus: Compare with...` | 把文件或文件夹与分支、标签或提交比较。 |
+| `GitCharm Plus: Toggle Git Annotations` | 在当前编辑器里显示或隐藏行内 blame。 |
+| `GitCharm Plus: Undock` | 把日志面板移到编辑器标签或新窗口。 |
+| `GitCharm Plus: Switch Git Profile` | 切换工作区使用的 Git 身份。 |
+| `GitCharm Plus: Settings` | 打开 GitCharm Plus 设置页。 |
+| `GitCharm Plus: Show Output Log` | 打开 GitCharm Plus 输出日志，报告问题时用得上。 |
 
-All commands are in the Command Palette under **GitCharm** — see the [full list of commands](REFERENCE.md#commands).
+全部命令都在命令面板的 **GitCharm Plus** 分类下。完整列表见 [命令一览](REFERENCE.md#commands)。
 
-## ⚙️ Settings
+## ⚙️ 设置
 
-All settings are easiest to change from **GitCharm: Settings**. A selection of the most useful ones — see the [full list of settings](REFERENCE.md#settings) for all of them:
+在 **GitCharm Plus: Settings** 里改最方便。下面是常用项，完整列表见 [设置一览](REFERENCE.md#settings)。
 
-| Setting | Default | Description |
+| 设置 | 默认值 | 说明 |
 |:--|:--|:--|
-| `gitcharm.changesViewMode` | `simplified` | How changes are shown: `simplified`, `changelists` or `vscode`. |
-| `gitcharm.defaultCommitAction` | `commit` | Main action of the commit button: `commit`, `commitAndPush` or `commitPushAndOpenPullRequest`. |
-| `gitcharm.pullMode` | `ask` | How GitCharm pulls: `ask`, `merge`, `rebase` or `ffOnly`. |
-| `gitcharm.fetchOnStartup` | `true` | Fetch all remotes when GitCharm starts. |
-| `gitcharm.autoFetchInterval` | `0` | Fetch every this many minutes while VS Code is focused (`0`: off). |
-| `gitcharm.protectedBranches` | `[]` | Branches to guard, e.g. `main` or `release/*`. |
-| `gitcharm.branchNameModels` | `[]` | Prefixes suggested for new branches, e.g. `feature/`, `bugfix/`. |
-| `gitcharm.commitSignoff` | `false` | Add a Signed-off-by line to every commit. |
-| `gitcharm.graphMaxCommits` | `1000` | Commits loaded into the Log graph (100–10000). |
-| `gitcharm.gitLogDefaultLocation` | `panel` | Where the Log opens: `panel`, `editorTab` or `newWindow`. |
-| `gitcharm.repositoryScanMaxDepth` | `1` | How deep to look for nested repositories in the workspace. |
-| `gitcharm.repositoryScanIncludedFolders` | `[]` | Folders whose repositories are always listed, even if gitignored, e.g. `packages`. |
-| `gitcharm.submoduleMaxDepth` | `5` | How deep to show nested submodules (`0`: none). |
-| `gitcharm.projectColors` | `{}` | A color for each repository in multi-repo views. |
-| `gitcharm.commitPanel.tabOrder` | all tabs | Order of the Commit Panel tabs; each one can also be hidden. |
-| `gitcharm.issues.branchNameTemplate` | `{number}-{title}` | Name suggested for a branch created from an issue. |
-| `gitcharm.issues.commitReferenceTemplate` | `#{number}` | Text inserted when referencing an issue, e.g. `Fixes #{number}`. |
-| `gitcharm.pullRequests.defaultMergeStrategy` | `merge` | Pre-selected merge strategy: `merge`, `squash`, `rebase` or `fastForward`. |
-| `gitcharm.pullRequests.deleteBranchAfterMerge` | `ask` | After merging a pull request: `ask`, `localAndRemote`, `remote`, `local` or `never`. |
-| `gitcharm.avatars.gravatar.enabled` | `false` | Fall back to Gravatar for avatars. Sends a hash of the author's email to gravatar.com. |
+| `gitcharm.changesViewMode` | `simplified` | 更改的显示方式：`simplified`、`changelists` 或 `vscode`。 |
+| `gitcharm.defaultCommitAction` | `commit` | 提交按钮的主操作：`commit`、`commitAndPush` 或 `commitPushAndOpenPullRequest`。 |
+| `gitcharm.pullMode` | `ask` | 拉取方式：`ask`、`merge`、`rebase` 或 `ffOnly`。 |
+| `gitcharm.fetchOnStartup` | `true` | 启动时 fetch 所有远程。 |
+| `gitcharm.autoFetchInterval` | `0` | VS Code 处于焦点时每隔多少分钟 fetch（`0` 为关闭）。 |
+| `gitcharm.protectedBranches` | `[]` | 受保护的分支，例如 `main` 或 `release/*`。 |
+| `gitcharm.branchNameModels` | `[]` | 新建分支时建议的前缀，例如 `feature/`、`bugfix/`。 |
+| `gitcharm.commitSignoff` | `false` | 每条提交都加上 Signed-off-by。 |
+| `gitcharm.graphMaxCommits` | `1000` | 日志图加载的提交数（100–10000）。 |
+| `gitcharm.gitLogDefaultLocation` | `panel` | 日志的打开位置：`panel`、`editorTab` 或 `newWindow`。 |
+| `gitcharm.repositoryScanMaxDepth` | `1` | 在工作区里查找嵌套仓库的深度。 |
+| `gitcharm.repositoryScanIncludedFolders` | `[]` | 始终列出其中仓库的文件夹，即使被 gitignore，例如 `packages`。 |
+| `gitcharm.submoduleMaxDepth` | `5` | 嵌套子模块的显示深度（`0` 为不显示）。 |
+| `gitcharm.projectColors` | `{}` | 多仓库视图里每个仓库的颜色。 |
+| `gitcharm.commitPanel.tabOrder` | 全部页签 | 提交面板页签的顺序，也可以隐藏其中的页签。 |
+| `gitcharm.issues.branchNameTemplate` | `{number}-{title}` | 从议题创建分支时建议的名称。 |
+| `gitcharm.issues.commitReferenceTemplate` | `#{number}` | 引用议题时插入的文字，例如 `Fixes #{number}`。 |
+| `gitcharm.pullRequests.defaultMergeStrategy` | `merge` | 预先选中的合并策略：`merge`、`squash`、`rebase` 或 `fastForward`。 |
+| `gitcharm.pullRequests.deleteBranchAfterMerge` | `ask` | 合并拉取请求之后：`ask`、`localAndRemote`、`remote`、`local` 或 `never`。 |
+| `gitcharm.avatars.gravatar.enabled` | `false` | 头像回退到 Gravatar。会把作者邮箱的哈希发给 gravatar.com。 |
 
-Example:
+示例：
 
 ```json
 {
@@ -195,19 +207,19 @@ Example:
 }
 ```
 
-## 🌐 Languages
+## 🌐 语言
 
-GitCharm follows VS Code's display language: English, Deutsch, Español, Français, Italiano, 简体中文, 繁體中文.
-Translations are welcome — see [Localization](CONTRIBUTING.md#localization).
+GitCharm Plus 跟随 VS Code 的显示语言：English、Deutsch、Español、Français、Italiano、简体中文、繁體中文。
+欢迎补充翻译，见 [本地化](CONTRIBUTING.md#localization)。
 
-## 🤝 Contributing
+## 🤝 参与贡献
 
-Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the development workflow, and how to report bugs or request features.
+欢迎贡献。搭建环境、开发流程，以及如何报告缺陷或提出功能，见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-## 🙏 Acknowledgements
+## 🙏 致谢
 
-GitCharm is built on [simple-git](https://github.com/steveukx/git-js), [React](https://react.dev/), [Zustand](https://github.com/pmndrs/zustand), [TanStack Virtual](https://github.com/TanStack/virtual), [Prism.js](https://prismjs.com/), [Codicons](https://github.com/microsoft/vscode-codicons) and [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme). This fork started from [RioNoir/GitCharm](https://github.com/RioNoir/GitCharm).
+GitCharm Plus 使用了 [simple-git](https://github.com/steveukx/git-js)、[React](https://react.dev/)、[Zustand](https://github.com/pmndrs/zustand)、[TanStack Virtual](https://github.com/TanStack/virtual)、[Prism.js](https://prismjs.com/)、[Codicons](https://github.com/microsoft/vscode-codicons) 和 [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme)。这个 fork 从 [RioNoir/GitCharm](https://github.com/RioNoir/GitCharm) 开始。
 
-## 📄 License
+## 📄 许可证
 
-Distributed under the GNU General Public License v3.0.
+以 GNU 通用公共许可证 v3.0 发布。

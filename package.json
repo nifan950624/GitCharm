@@ -1,6 +1,6 @@
 {
-  "name": "gitcharm",
-  "displayName": "GitCharm",
+  "name": "gitcharm-plus",
+  "displayName": "GitCharm Plus",
   "description": "%extension.description%",
   "version": "0.10.3",
   "publisher": "nifan950624",
@@ -17,27 +17,36 @@
     "Other"
   ],
   "keywords": [
+    "jetbrains",
+    "intellij",
+    "webstorm",
+    "pycharm",
+    "phpstorm",
+    "tool window",
+    "commit tool window",
+    "changelist",
+    "shelve",
     "git",
     "scm",
     "commit",
     "log",
     "merge",
-    "intellij",
-    "phpstorm",
-    "jetbrains",
     "pull request",
-    "shelve",
-    "changelist",
     "worktree",
     "submodule",
     "annotations",
     "ghost text"
   ],
-  "icon": "media/icons/gitcharm.png",
+  "icon": "media/icons/gitcharm-plus.png",
   "galleryBanner": {
-    "color": "#1e1e2e",
+    "color": "#1C1E24",
     "theme": "dark"
   },
+  "bugs": {
+    "url": "https://github.com/nifan950624/GitCharm/issues"
+  },
+  "homepage": "https://github.com/nifan950624/GitCharm#readme",
+  "qna": "marketplace",
   "activationEvents": [
     "workspaceContains:**/.git",
     "onStartupFinished",
@@ -56,28 +65,28 @@
   "contributes": {
     "icons": {
       "gitcharm-compare-mode": {
-        "description": "GitCharm: Log Panel compare mode (off)",
+        "description": "GitCharm Plus: Log Panel compare mode (off)",
         "default": {
           "fontPath": "media/icon-font/gitcharm-icons.woff",
           "fontCharacter": "\\E000"
         }
       },
       "gitcharm-compare-mode-active": {
-        "description": "GitCharm: Log Panel compare mode (on)",
+        "description": "GitCharm Plus: Log Panel compare mode (on)",
         "default": {
           "fontPath": "media/icon-font/gitcharm-icons.woff",
           "fontCharacter": "\\E001"
         }
       },
       "gitcharm-log": {
-        "description": "GitCharm: Log Panel",
+        "description": "GitCharm Plus: Log Panel",
         "default": {
           "fontPath": "media/icon-font/gitcharm-icons.woff",
           "fontCharacter": "\\E002"
         }
       },
       "gitcharm-commit": {
-        "description": "GitCharm: Commit panel",
+        "description": "GitCharm Plus: Commit panel",
         "default": {
           "fontPath": "media/icon-font/gitcharm-icons.woff",
           "fontCharacter": "\\E003"
@@ -87,11 +96,11 @@
     "submenus": [
       {
         "id": "gitcharm/explorer",
-        "label": "GitCharm"
+        "label": "GitCharm Plus"
       },
       {
         "id": "gitcharm/editor",
-        "label": "GitCharm"
+        "label": "GitCharm Plus"
       },
       {
         "id": "gitcharm/commitPanel.fileView",
@@ -114,7 +123,7 @@
       "activitybar": [
         {
           "id": "gitcharm-commit",
-          "title": "GitCharm",
+          "title": "GitCharm Plus",
           "icon": "media/icons/gitcharm-commit.svg"
         }
       ],
@@ -131,7 +140,7 @@
         {
           "type": "webview",
           "id": "gitcharm.commitPanel",
-          "name": "GitCharm",
+          "name": "GitCharm Plus",
           "retainContextWhenHidden": true
         },
         {
@@ -166,386 +175,386 @@
       {
         "command": "gitcharm.openLog",
         "title": "%command.openLog.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(gitcharm-log)"
       },
       {
         "command": "gitcharm.showOutputLog",
         "title": "%command.showOutputLog.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.showSubmodules",
         "title": "%command.showSubmodules.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.hideSubmodules",
         "title": "%command.hideSubmodules.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.commit",
         "title": "%command.commit.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.commitAndPush",
         "title": "%command.commitAndPush.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.pull",
         "title": "%command.pull.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.push",
         "title": "%command.push.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(repo-push)"
       },
       {
         "command": "gitcharm.fetchAll",
         "title": "%command.fetchAll.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(repo-fetch)"
       },
       {
         "command": "gitcharm.checkOrphanBranches",
         "title": "%command.checkOrphanBranches.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(cloud-offline)"
       },
       {
         "command": "gitcharm.syncAll",
         "title": "%command.syncAll.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(sync)"
       },
       {
         "command": "gitcharm.openMergeEditor",
         "title": "%command.openMergeEditor.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.refreshCommitPanel",
         "title": "%command.refreshCommitPanel.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(refresh)"
       },
       {
         "command": "gitcharm.setFileViewFlat",
         "title": "%command.setFileViewFlat.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.setFileViewFlatChecked",
         "title": "%command.setFileViewFlatChecked.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.setFileViewTree",
         "title": "%command.setFileViewTree.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.setFileViewTreeChecked",
         "title": "%command.setFileViewTreeChecked.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.sortReposByDiscovery",
         "title": "%command.sortReposByDiscovery.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.sortReposByDiscoveryChecked",
         "title": "%command.sortReposByDiscoveryChecked.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.sortReposByName",
         "title": "%command.sortReposByName.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.sortReposByNameChecked",
         "title": "%command.sortReposByNameChecked.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.sortReposByPath",
         "title": "%command.sortReposByPath.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.sortReposByPathChecked",
         "title": "%command.sortReposByPathChecked.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.sortChangesByName",
         "title": "%command.sortChangesByName.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "enablement": "gitcharm.fileViewMode == 'flat'"
       },
       {
         "command": "gitcharm.sortChangesByNameChecked",
         "title": "%command.sortChangesByNameChecked.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "enablement": "gitcharm.fileViewMode == 'flat'"
       },
       {
         "command": "gitcharm.sortChangesByPath",
         "title": "%command.sortChangesByPath.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "enablement": "gitcharm.fileViewMode == 'flat'"
       },
       {
         "command": "gitcharm.sortChangesByPathChecked",
         "title": "%command.sortChangesByPathChecked.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "enablement": "gitcharm.fileViewMode == 'flat'"
       },
       {
         "command": "gitcharm.sortChangesByStatus",
         "title": "%command.sortChangesByStatus.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "enablement": "gitcharm.fileViewMode == 'flat'"
       },
       {
         "command": "gitcharm.sortChangesByStatusChecked",
         "title": "%command.sortChangesByStatusChecked.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "enablement": "gitcharm.fileViewMode == 'flat'"
       },
       {
         "command": "gitcharm.showReposWithoutChanges",
         "title": "%command.showReposWithoutChanges.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.showReposWithoutChangesChecked",
         "title": "%command.showReposWithoutChangesChecked.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.hideReposWithoutChanges",
         "title": "%command.hideReposWithoutChanges.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.hideReposWithoutChangesChecked",
         "title": "%command.hideReposWithoutChangesChecked.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.showBranchMenu",
         "title": "%command.showBranchMenu.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(git-branch)"
       },
       {
         "command": "gitcharm.updateProject",
         "title": "%command.updateProject.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(repo-pull)"
       },
       {
         "command": "gitcharm.openSettings",
         "title": "%command.openSettings.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(settings-gear)"
       },
       {
         "command": "gitcharm.resetViewLocations",
         "title": "%command.resetViewLocations.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(discard)"
       },
       {
         "command": "gitcharm.openGitAnnotations",
         "title": "%command.openGitAnnotations.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(git-commit)"
       },
       {
         "command": "gitcharm.closeGitAnnotations",
         "title": "%command.closeGitAnnotations.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(git-commit)"
       },
       {
         "command": "gitcharm.toggleGitAnnotations",
         "title": "%command.toggleGitAnnotations.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(git-commit)"
       },
       {
         "command": "gitcharm.navigateToAnnotationCommit",
         "title": "%command.navigateToAnnotationCommit.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.manageHiddenRepos",
         "title": "%command.manageHiddenRepos.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(eye-closed)"
       },
       {
         "command": "gitcharm.manageProfiles",
         "title": "%command.manageProfiles.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(account)"
       },
       {
         "command": "gitcharm.switchProfile",
         "title": "%command.switchProfile.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(account)"
       },
       {
         "command": "gitcharm.submodule.init",
         "title": "%command.submodule.init.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.submodule.update",
         "title": "%command.submodule.update.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.submodule.updateRecursive",
         "title": "%command.submodule.updateRecursive.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.submodule.deinit",
         "title": "%command.submodule.deinit.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.submodule.deinitForce",
         "title": "%command.submodule.deinitForce.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.submodule.openInNewWindow",
         "title": "%command.submodule.openInNewWindow.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.worktree.add",
         "title": "%command.worktree.add.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.worktree.prune",
         "title": "%command.worktree.prune.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.pullRequests.manageCredentials",
         "title": "%command.pullRequests.manageCredentials.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.pullRequests.refresh",
         "title": "%command.pullRequests.refresh.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.createPullRequestFromBranch",
         "title": "%command.createPullRequestFromBranch.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(git-pull-request)"
       },
       {
         "command": "gitcharm.issues.refresh",
         "title": "%command.issues.refresh.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.issues.insertReference",
         "title": "%command.issues.insertReference.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.showBranchOptions",
         "title": "%command.showBranchOptions.title%",
-        "category": "GitCharm"
+        "category": "GitCharm Plus"
       },
       {
         "command": "gitcharm.undock",
         "title": "%command.undock.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(multiple-windows)"
       },
       {
         "command": "gitcharm.log.fetchAndRefresh",
         "title": "%command.logFetchAndRefresh.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(repo-fetch)"
       },
       {
         "command": "gitcharm.log.refresh",
         "title": "%command.logRefresh.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(refresh)"
       },
       {
         "command": "gitcharm.log.clearFilters",
         "title": "%command.logClearFilters.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(clear-all)"
       },
       {
         "command": "gitcharm.log.compare",
         "title": "%command.logCompare.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(gitcharm-compare-mode)"
       },
       {
         "command": "gitcharm.log.exitCompare",
         "title": "%command.logExitCompare.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(gitcharm-compare-mode-active)"
       },
       {
         "command": "gitcharm.log.hideBranchSidebar",
         "title": "%command.logHideBranchSidebar.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(layout-sidebar-left)"
       },
       {
         "command": "gitcharm.log.showBranchSidebar",
         "title": "%command.logShowBranchSidebar.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(layout-sidebar-left-off)"
       },
       {
         "command": "gitcharm.setGitLogDefaultLocation",
         "title": "%command.setGitLogDefaultLocation.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(settings-gear)"
       },
       {
         "command": "gitcharm.showFileHistory",
         "title": "%command.showFileHistory.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(history)"
       },
       {
         "command": "gitcharm.compareWith",
         "title": "%command.compareWith.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(git-compare)"
       },
       {
         "command": "gitcharm.interactiveRebase",
         "title": "%command.interactiveRebase.title%",
-        "category": "GitCharm",
+        "category": "GitCharm Plus",
         "icon": "$(list-ordered)"
       }
     ],
