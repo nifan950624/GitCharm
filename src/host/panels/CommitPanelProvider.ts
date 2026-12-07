@@ -6,7 +6,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { getWebviewHtml } from '../utils/webviewHtml';
 import { getCommitPanelConfig, isCommitPanelTabShown } from '../ui/commitPanelConfig';
-import { loadBranchDiffGroups, showBranchFileDiff, showBranchDirDiff, takeBranchFiles, type BranchDiffGroup } from './WorkingTreeDiffPanel';
+import { loadBranchDiffGroups, showBranchFileDiff, showBranchDirDiff, takeBranchFiles, type BranchDiffFile, type BranchDiffGroup } from './WorkingTreeDiffPanel';
+import { applyDirectoryFiles, directoryDiffTitle, directoryGroup, loadComparedFiles, pickCompareDirectory, promptDirectoryComparison, showPairedDirDiff, showPairedFileDiff, type DiffSide } from './directoryCompare';
 import { WorkspaceGitManager } from '../git/WorkspaceGitManager';
 import { ShelveService } from '../git/ShelveService';
 import { ChangelistService, changelistDisplayName } from '../git/ChangelistService';
@@ -453,22 +454,186 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
     this.post({ type: 'COMMIT_SWITCH_TAB', tab });
   }
 
-  private branchDiff: { label: string; refs: { repoId: string; ref: string }[]; groups: BranchDiffGroup[] } | null = null;
+  private branchDiff: {
+    label: string;
+    refs: { repoId: string; ref: string }[];
+    groups: BranchDiffGroup[];
+    directory?: { repoId: string; left: DiffSide; right: DiffSide };
+  } | null = null;
   /** The next status request should select the Diff tab — the panel was not open when the comparison started. */
   private branchDiffNeedsFocus = false;
 
-  /** Opens the branch-versus-working-tree tree on the Commit Panel's Diff tab. */
+  /** Opens the branch-versus-working-tree tree on the Commit Panel's Diff tab. This is a directory comparison whose right side is the working tree. */
   async showBranchDiff(label: string, refs: { repoId: string; ref: string }[]): Promise<void> {
-    const groups = await loadBranchDiffGroups(this.manager, refs);
-    if (!groups) return;
+    const right: DiffSide = { ref: '', path: '', label: vscode.l10n.t('Working Tree') };
+    const groups: BranchDiffGroup[] = [];
+    let failed = false;
+    const seen = new Set<string>();
+    for (const target of refs) {
+      if (seen.has(target.repoId)) continue;
+      seen.add(target.repoId);
+      const repo = this.manager.getRepo(target.repoId);
+      if (!repo) {
+        failed = true;
+        vscode.window.showErrorMessage(vscode.l10n.t('Repository not found.'));
+        continue;
+      }
+      const left: DiffSide = { ref: target.ref, path: '', label };
+      const files = await loadComparedFiles(repo, left, right);
+      if (!files) {
+        failed = true;
+        continue;
+      }
+      if (files.length > 0) groups.push(directoryGroup(target.repoId, left, right, files));
+    }
     if (groups.length === 0) {
-      vscode.window.showInformationMessage(vscode.l10n.t('No differences between the working tree and "{0}".', label));
+      if (!failed) vscode.window.showInformationMessage(vscode.l10n.t('No differences between the working tree and "{0}".', label));
       return;
     }
-    this.branchDiff = { label, refs, groups };
+    this.branchDiff = { label, refs, groups, directory: this.singleDirectory(groups) };
     this.branchDiffNeedsFocus = !this.view;
     this.broadcastCommit({ type: 'COMMIT_BRANCH_DIFF', label, groups, focus: true });
     await vscode.commands.executeCommand('gitcharm.commitPanel.focus');
+  }
+
+  /** Opens a directory-to-directory comparison. The right side is written by Get from Branch only when it is the working tree. */
+  async showDirectoryCompare(repoId: string, left: DiffSide, right: DiffSide): Promise<void> {
+    const repo = this.manager.getRepo(repoId);
+    if (!repo) {
+      vscode.window.showErrorMessage(vscode.l10n.t('Repository not found.'));
+      return;
+    }
+    const files = await loadComparedFiles(repo, left, right);
+    if (!files) return;
+    const label = directoryDiffTitle(left, right);
+    if (files.length === 0) {
+      vscode.window.showInformationMessage(vscode.l10n.t('No differences between "{0}" and "{1}".', `${left.label}:${left.path || '.'}`, `${right.label}:${right.path || '.'}`));
+      return;
+    }
+    const groups = [directoryGroup(repoId, left, right, files)];
+    this.branchDiff = { label, refs: [], groups, directory: { repoId, left, right } };
+    this.branchDiffNeedsFocus = !this.view;
+    this.broadcastCommit({ type: 'COMMIT_BRANCH_DIFF', label, groups, focus: true });
+    await vscode.commands.executeCommand('gitcharm.commitPanel.focus');
+  }
+
+  async startDirectoryCompare(repoId: string, leftRef: string, leftLabel: string, leftPath: string): Promise<void> {
+    const repo = this.manager.getRepo(repoId);
+    if (!repo) {
+      vscode.window.showErrorMessage(vscode.l10n.t('Repository not found.'));
+      return;
+    }
+    const picked = await promptDirectoryComparison(repo, { leftRef, leftLabel, leftPath });
+    if (!picked) return;
+    await this.showDirectoryCompare(repoId, picked.left, picked.right);
+  }
+
+  /** Replaces the open comparison after a side is edited in the Diff tab. An empty result stays open. */
+  private async applyDirectorySides(repoId: string, left: DiffSide, right: DiffSide): Promise<void> {
+    const current = this.branchDiff?.groups.filter(group => group.pathCompare) ?? [];
+    const repoIds = current.length > 1 ? current.map(group => group.repoId) : [repoId];
+    const groups: BranchDiffGroup[] = [];
+    for (const id of repoIds) {
+      const repo = this.manager.getRepo(id);
+      if (!repo) {
+        vscode.window.showErrorMessage(vscode.l10n.t('Repository not found.'));
+        return;
+      }
+      const files = await loadComparedFiles(repo, left, right);
+      if (!files) return;
+      if (files.length === 0 && repoIds.length > 1) continue;
+      groups.push(directoryGroup(id, left, right, files));
+    }
+    if (groups.length === 0) groups.push(directoryGroup(repoId, left, right, []));
+    const label = directoryDiffTitle(left, right);
+    this.branchDiff = { label, refs: this.branchDiff?.refs ?? [], groups, directory: this.singleDirectory(groups, left, right) };
+    this.broadcastCommit({ type: 'COMMIT_BRANCH_DIFF', label, groups, focus: false });
+  }
+
+  private singleDirectory(groups: BranchDiffGroup[], left?: DiffSide, right?: DiffSide): { repoId: string; left: DiffSide; right: DiffSide } | undefined {
+    if (groups.length !== 1) return undefined;
+    const compared = groups[0].pathCompare;
+    if (!compared) return undefined;
+    return {
+      repoId: groups[0].repoId,
+      left: left ?? { ref: compared.leftRef, path: compared.leftRoot, label: compared.leftLabel },
+      right: right ?? { ref: compared.rightRef, path: compared.rightRoot, label: compared.rightLabel },
+    };
+  }
+
+  private directorySides(repoId: string, file: { leftRef?: string; rightRef?: string; leftLabel?: string; rightLabel?: string }): { left: DiffSide; right: DiffSide } | undefined {
+    const stored = this.branchDiff?.directory?.repoId === repoId || this.branchDiff?.groups.length === 1
+      ? this.branchDiff?.directory
+      : undefined;
+    const compared = stored
+      ? { leftRef: stored.left.ref, rightRef: stored.right.ref, leftLabel: stored.left.label, rightLabel: stored.right.label, leftRoot: stored.left.path, rightRoot: stored.right.path }
+      : this.branchDiff?.groups.find(group => group.repoId === repoId)?.pathCompare;
+    if (!compared) return undefined;
+    if (file.leftRef === undefined && file.rightRef === undefined) {
+      return {
+        left: { ref: compared.leftRef, path: compared.leftRoot, label: compared.leftLabel },
+        right: { ref: compared.rightRef, path: compared.rightRoot, label: compared.rightLabel },
+      };
+    }
+    return {
+      left: { ref: file.leftRef ?? compared.leftRef, path: compared.leftRoot, label: file.leftLabel || compared.leftLabel },
+      right: { ref: file.rightRef ?? compared.rightRef, path: compared.rightRoot, label: file.rightLabel || compared.rightLabel },
+    };
+  }
+
+  private async showBranchDiffFile(msg: { repoId: string; ref: string; filePath: string; status: string; oldPath?: string; leftPath?: string; rightPath?: string; leftRef?: string; rightRef?: string; leftLabel?: string; rightLabel?: string }): Promise<void> {
+    const sides = msg.leftPath !== undefined || msg.rightPath !== undefined ? this.directorySides(msg.repoId, msg) : undefined;
+    if (sides) {
+      const repo = this.manager.getRepo(msg.repoId);
+      if (!repo) {
+        vscode.window.showErrorMessage(vscode.l10n.t('Repository not found.'));
+        return;
+      }
+      await showPairedFileDiff(repo, sides.left, sides.right, { path: msg.filePath, status: msg.status, oldPath: msg.oldPath, leftPath: msg.leftPath, rightPath: msg.rightPath });
+      return;
+    }
+    await showBranchFileDiff(this.manager, msg);
+  }
+
+  private async showBranchDiffDir(msg: { repoId: string; ref: string; dirPath: string; files: BranchDiffFile[]; leftRef?: string; rightRef?: string; leftLabel?: string; rightLabel?: string }): Promise<void> {
+    const sides = msg.files.some(file => file.leftPath || file.rightPath) ? this.directorySides(msg.repoId, msg) : undefined;
+    if (sides) {
+      const repo = this.manager.getRepo(msg.repoId);
+      if (!repo) {
+        vscode.window.showErrorMessage(vscode.l10n.t('Repository not found.'));
+        return;
+      }
+      await showPairedDirDiff(repo, sides.left, sides.right, msg.dirPath, msg.files);
+      return;
+    }
+    await showBranchDirDiff(this.manager, msg, this.branchDiff?.label ?? msg.ref);
+  }
+
+  private async takeBranchDiffFiles(repoId: string, targetPath: string, files: BranchDiffFile[], sidesMsg: { ref: string; leftRef?: string; rightRef?: string; leftLabel?: string; rightLabel?: string }): Promise<boolean> {
+    const sides = files.some(file => file.leftPath || file.rightPath) ? this.directorySides(repoId, sidesMsg) : undefined;
+    if (sides) {
+      if (sides.right.ref !== '') return false;
+      const repo = this.manager.getRepo(repoId);
+      if (!repo) {
+        vscode.window.showErrorMessage(vscode.l10n.t('Repository not found.'));
+        return false;
+      }
+      try {
+        return await applyDirectoryFiles(repo, sides.left, sides.right, files, targetPath);
+      } catch (e: unknown) {
+        showGitError('diffWithWorkingTree', e);
+        return false;
+      }
+    }
+    const label = this.branchDiff?.label ?? sidesMsg.ref;
+    return takeBranchFiles(this.manager, {
+      repoId,
+      ref: sidesMsg.ref,
+      label,
+      targetPath,
+      files,
+      changesTitle: files.length > 1 ? workingTreeChangesTitle(targetPath, label) : undefined,
+    });
   }
 
   private postBranchDiff(): void {
@@ -480,6 +645,26 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
 
   private async refreshBranchDiff(): Promise<void> {
     if (!this.branchDiff) return;
+    const comparable = this.branchDiff.directory
+      ? [this.branchDiff.directory]
+      : this.branchDiff.groups.flatMap(group => group.pathCompare ? [{
+        repoId: group.repoId,
+        left: { ref: group.pathCompare.leftRef, path: group.pathCompare.leftRoot, label: group.pathCompare.leftLabel },
+        right: { ref: group.pathCompare.rightRef, path: group.pathCompare.rightRoot, label: group.pathCompare.rightLabel },
+      }] : []);
+    if (comparable.length > 0) {
+      const groups: BranchDiffGroup[] = [];
+      for (const spec of comparable) {
+        const repo = this.manager.getRepo(spec.repoId);
+        if (!repo) return;
+        const files = await loadComparedFiles(repo, spec.left, spec.right);
+        if (!files) return;
+        groups.push(directoryGroup(spec.repoId, spec.left, spec.right, files));
+      }
+      this.branchDiff = { ...this.branchDiff, groups, directory: this.singleDirectory(groups) };
+      this.broadcastCommit({ type: 'COMMIT_BRANCH_DIFF_FILES', groups });
+      return;
+    }
     const groups = await loadBranchDiffGroups(this.manager, this.branchDiff.refs);
     if (!groups) return;
     this.branchDiff = { ...this.branchDiff, groups };
@@ -1032,41 +1217,70 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
       }
 
       case 'COMMIT_BRANCH_DIFF_SHOW':
-        await showBranchFileDiff(this.manager, msg);
+        await this.showBranchDiffFile(msg);
         break;
 
       case 'COMMIT_BRANCH_DIFF_SHOW_DIR':
-        await showBranchDirDiff(this.manager, msg, this.branchDiff?.label ?? msg.ref);
+        await this.showBranchDiffDir(msg);
         break;
 
       case 'COMMIT_BRANCH_DIFF_GET': {
-        const taken = await takeBranchFiles(this.manager, {
-          repoId: msg.repoId,
-          ref: msg.ref,
-          label: this.branchDiff?.label ?? msg.ref,
-          targetPath: msg.filePath,
-          files: [{ path: msg.filePath, status: msg.status, oldPath: msg.oldPath }],
-        });
+        const taken = await this.takeBranchDiffFiles(msg.repoId, msg.filePath, [{ path: msg.filePath, status: msg.status, oldPath: msg.oldPath, leftPath: msg.leftPath, rightPath: msg.rightPath }], msg);
         if (taken) await this.refreshBranchDiff();
         break;
       }
 
       case 'COMMIT_BRANCH_DIFF_GET_DIR': {
-        const label = this.branchDiff?.label ?? msg.ref;
-        const taken = await takeBranchFiles(this.manager, {
-          repoId: msg.repoId,
-          ref: msg.ref,
-          label,
-          targetPath: msg.dirPath,
-          files: msg.files,
-          changesTitle: workingTreeChangesTitle(msg.dirPath, label),
-        });
+        const taken = await this.takeBranchDiffFiles(msg.repoId, msg.dirPath, msg.files, msg);
         if (taken) await this.refreshBranchDiff();
         break;
       }
 
+      case 'COMMIT_BRANCH_DIFF_COMPARE_DIR':
+        await this.startDirectoryCompare(msg.repoId, msg.ref, msg.label, msg.dirPath);
+        break;
+
       case 'COMMIT_BRANCH_DIFF_REFRESH':
         await this.refreshBranchDiff();
+        break;
+
+      case 'COMMIT_BRANCH_DIFF_PICK_REF': {
+        const repo = this.manager.getRepo(msg.repoId);
+        if (!repo) break;
+        const title = vscode.l10n.t('Compare directories');
+        const picked = await pickRefQuickPick(repo, {
+          title,
+          placeHolder: vscode.l10n.t('Compare "{0}" with', msg.label),
+          includeWorkingTree: true,
+        });
+        if (picked === undefined) break;
+        this.broadcastCommit({
+          type: 'COMMIT_BRANCH_DIFF_PICK_RESULT',
+          side: msg.side,
+          ref: picked,
+          label: picked ? picked : vscode.l10n.t('Working Tree'),
+          path: msg.path,
+        });
+        break;
+      }
+
+      case 'COMMIT_BRANCH_DIFF_PICK_PATH': {
+        const repo = this.manager.getRepo(msg.repoId);
+        if (!repo) break;
+        const picked = await pickCompareDirectory(repo, msg.ref, msg.label, msg.path);
+        if (picked === undefined) break;
+        this.broadcastCommit({
+          type: 'COMMIT_BRANCH_DIFF_PICK_RESULT',
+          side: msg.side,
+          ref: msg.ref,
+          label: msg.label,
+          path: picked,
+        });
+        break;
+      }
+
+      case 'COMMIT_BRANCH_DIFF_SET_SIDES':
+        await this.applyDirectorySides(msg.repoId, msg.left, msg.right);
         break;
 
       case 'COMMIT_BRANCH_DIFF_CLOSE':

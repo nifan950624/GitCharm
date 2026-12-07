@@ -3,7 +3,7 @@ import type { GitService } from '../git/GitService';
 
 export async function pickRefQuickPick(
   repo: GitService,
-  opts: { placeHolder: string; title: string; includeRemote?: boolean; includeTags?: boolean },
+  opts: { placeHolder: string; title: string; includeRemote?: boolean; includeTags?: boolean; includeWorkingTree?: boolean },
 ): Promise<string | undefined> {
   const includeRemote = opts.includeRemote ?? true;
   const includeTags = opts.includeTags ?? true;
@@ -13,6 +13,11 @@ export async function pickRefQuickPick(
   ]);
   type RefItem = vscode.QuickPickItem & { ref: string };
   const items: RefItem[] = [
+    ...(opts.includeWorkingTree ? [{
+      label: `$(files) ${vscode.l10n.t('Working Tree')}`,
+      description: vscode.l10n.t('Include uncommitted changes'),
+      ref: '',
+    }] : []),
     { label: vscode.l10n.t('LOCAL BRANCHES'), kind: vscode.QuickPickItemKind.Separator, ref: '' },
     ...branches.filter(b => !b.isRemote).map(b => ({
       label: `$(git-branch) ${b.name}`,
@@ -36,5 +41,7 @@ export async function pickRefQuickPick(
     title: opts.title,
     matchOnDescription: true,
   });
-  return picked?.ref || undefined;
+  if (!picked) return undefined;
+  if (opts.includeWorkingTree && picked.ref === '') return '';
+  return picked.ref || undefined;
 }

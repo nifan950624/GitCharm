@@ -754,6 +754,9 @@ function App() {
           onDiffWithWorkingTree={(refs, label) => {
             getVsCodeApi().postMessage({ type: 'LOG_DIFF_WITH_WORKING_TREE', label, refs } satisfies LogToHostMsg);
           }}
+          onCompareDirectories={(repoId, ref, label) => {
+            getVsCodeApi().postMessage({ type: 'LOG_COMPARE_DIRECTORIES', repoId, ref, label } satisfies LogToHostMsg);
+          }}
           onDeleteTag={(repoIds, tagName) => {
             getVsCodeApi().postMessage({ type: 'LOG_DELETE_TAG_MULTI', requestId: generateId(), repoIds, tagName } satisfies LogToHostMsg);
           }}

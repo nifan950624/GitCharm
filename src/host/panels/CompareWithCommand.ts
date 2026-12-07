@@ -2,8 +2,9 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import type { WorkspaceGitManager } from '../git/WorkspaceGitManager';
 import type { GitService } from '../git/GitService';
-import { pickRefQuickPick } from '../utils/refPicker';
 import { logWarn, logError } from '../utils/Logger';
+import { showGitError } from '../utils/gitErrorUtils';
+import { promptCompareTarget, showPairedFileDiff, type DiffSide } from './directoryCompare';
 
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
@@ -89,7 +90,11 @@ export async function compareFolderWithRef(repo: GitService, folderPath: string,
   return resources.length;
 }
 
-export async function compareWithCommand(manager: WorkspaceGitManager, fileUri: vscode.Uri): Promise<void> {
+export async function compareWithCommand(
+  manager: WorkspaceGitManager,
+  fileUri: vscode.Uri,
+  openDirectory: (repoId: string, left: DiffSide, right: DiffSide) => Promise<void>,
+): Promise<void> {
   const metas = manager.getRepoMetas();
   const meta = metas.find(m => fileUri.fsPath.startsWith(m.rootPath + path.sep) || fileUri.fsPath === m.rootPath)
     ?? metas.find(m => fileUri.fsPath.startsWith(m.rootPath));
@@ -117,24 +122,37 @@ export async function compareWithCommand(manager: WorkspaceGitManager, fileUri: 
     return;
   }
 
-  const pickedRef = await pickRefQuickPick(repo, {
-    placeHolder: vscode.l10n.t('Compare {0} with…', relPath || '.'),
-    title: vscode.l10n.t('GitCharm - Compare With'),
-  });
-  if (!pickedRef) return;
+  const target = await promptCompareTarget(repo, relPath, isDirectory);
+  if (!target) return;
+  const here: DiffSide = { ref: '', path: relPath, label: vscode.l10n.t('Working Tree') };
+  const samePath = target.path === relPath;
 
-  let refHash: string;
   try {
-    refHash = await repo.resolveRef(pickedRef);
-  } catch {
-    logError('compareWith', `Cannot resolve ref "${pickedRef}"`);
-    vscode.window.showErrorMessage(vscode.l10n.t('Cannot resolve ref "{0}"', pickedRef));
-    return;
-  }
-
-  if (isDirectory) {
-    await compareFolderWithRef(repo, relPath, refHash);
-  } else {
-    await compareFileWithRef(repo, relPath, refHash);
+    if (isDirectory) {
+      if (!target.ref && samePath) {
+        vscode.window.showInformationMessage(vscode.l10n.t('No differences between "{0}" and "{1}".', `${target.label}:${target.path || '.'}`, `${here.label}:${here.path || '.'}`));
+        return;
+      }
+      await openDirectory(meta.id, target, here);
+      return;
+    }
+    if (!target.ref && samePath) {
+      vscode.window.showInformationMessage(vscode.l10n.t('No differences between "{0}" and "{1}".', `${target.label}:${target.path || '.'}`, `${here.label}:${here.path || '.'}`));
+      return;
+    }
+    if (target.ref && samePath) {
+      await compareFileWithRef(repo, relPath, target.ref);
+      return;
+    }
+    await showPairedFileDiff(repo, target, here, {
+      path: relPath,
+      status: 'M',
+      oldPath: samePath ? undefined : target.path,
+      leftPath: target.path,
+      rightPath: relPath,
+    });
+  } catch (e: unknown) {
+    logError('compareWith', e instanceof Error ? e.message : String(e));
+    showGitError('compareWith', e);
   }
 }

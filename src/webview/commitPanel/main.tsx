@@ -17,6 +17,7 @@ import { EmptyTabState } from './components/EmptyTabState';
 import { PushTab } from './components/PushTab';
 import { WorktreePanel } from './components/WorktreePanel';
 import { WorkingTreeBranchDiff, type WorkingTreeDiffGroup } from '../gitLog/components/WorkingTreeBranchDiff';
+import { CompareVennIcon } from '../gitLog/components/CompareVennIcon';
 import { PullRequestPanel, NoRemoteState, noRepoHasRemote } from './components/PullRequestPanel';
 import { IssuePanel, IssuesNoRemoteState, noIssueRepoHasRemote } from './components/IssuePanel';
 import { getVsCodeApi } from '../shared/vscodeApi';
@@ -311,6 +312,12 @@ function App() {
   // ── Tab ───────────────────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState<TabId>('changes');
   const [branchDiff, setBranchDiff] = useState<{ label: string; groups: WorkingTreeDiffGroup[] } | null>(null);
+  const [compareDraft, setCompareDraft] = useState<WorkingTreeDiffGroup['pathCompare']>(undefined);
+  const compareDraftRef = useRef(compareDraft);
+  compareDraftRef.current = compareDraft;
+  const appliedSidesRef = useRef<WorkingTreeDiffGroup['pathCompare']>(undefined);
+  appliedSidesRef.current = branchDiff?.groups.find(group => group.pathCompare)?.pathCompare;
+  const compareRepoId = branchDiff?.groups.find(group => group.pathCompare)?.repoId ?? '';
   // The gitcharm.commitPanel.* settings: which tabs, in which order, labels and badges. Null until the host sends them.
   const [panelConfig, setPanelConfig] = useState<CommitPanelConfig | null>(null);
   // Read from the message handler, registered once.
@@ -841,6 +848,8 @@ function App() {
 
         case 'COMMIT_BRANCH_DIFF':
           setBranchDiff({ label: msg.label, groups: msg.groups });
+          compareDraftRef.current = undefined;
+          setCompareDraft(undefined);
           if (msg.focus !== false) setActiveTab('branchdiff');
           break;
 
@@ -850,7 +859,20 @@ function App() {
 
         case 'COMMIT_BRANCH_DIFF_CLEAR':
           setBranchDiff(null);
+          compareDraftRef.current = undefined;
+          setCompareDraft(undefined);
           break;
+
+        case 'COMMIT_BRANCH_DIFF_PICK_RESULT': {
+          const base = compareDraftRef.current ?? appliedSidesRef.current;
+          if (!base) break;
+          const next = msg.side === 'left'
+            ? { ...base, leftRef: msg.ref, leftLabel: msg.label, leftRoot: msg.path }
+            : { ...base, rightRef: msg.ref, rightLabel: msg.label, rightRoot: msg.path };
+          compareDraftRef.current = next;
+          setCompareDraft(next);
+          break;
+        }
 
         case 'COMMIT_DESELECT_FILE':
           setSelectedFile(prev => {
@@ -1598,6 +1620,12 @@ function App() {
 
   // ── Render ────────────────────────────────────────────────────────────────
 
+  const closeBranchDiff = () => {
+    setBranchDiff(null);
+    if (activeTab === 'branchdiff') setActiveTab('changes');
+    send({ type: 'COMMIT_BRANCH_DIFF_CLOSE' });
+  };
+
   return (
     <div style={css.app} onContextMenu={e => e.preventDefault()}>
       {/* ── Tab bar ── */}
@@ -1683,11 +1711,15 @@ function App() {
                       style={css.tab(activeTab === tab)}
                       title={label}
                       onClick={() => selectTab(tab)}
+                      onAuxClick={tab === 'branchdiff' ? event => {
+                        if (event.button !== 1) return;
+                        event.preventDefault();
+                        closeBranchDiff();
+                      } : undefined}
                     >
-                      <Codicon
-                        name={iconName}
-                        style={{ marginRight: showsLabel(tab) ? '5px' : '0', fontSize: '13px', transition: 'margin 0.15s' }}
-                      />
+                      {tab === 'branchdiff'
+                        ? <DiffTabIcon marginRight={showsLabel(tab) ? '5px' : '0'} />
+                        : <Codicon name={iconName} style={{ marginRight: showsLabel(tab) ? '5px' : '0', fontSize: '13px', transition: 'margin 0.15s' }} />}
                       {showsLabel(tab) && (
                         <span style={{ animation: 'gs-tab-label-in 0.18s ease-out both', overflow: 'hidden', display: 'inline-block' }}>
                           {label}
@@ -1696,6 +1728,7 @@ function App() {
                       {badge > 0 && (
                         <span style={css.pushBadge}>{formatBadgeCount(badge)}</span>
                       )}
+                      {tab === 'branchdiff' && <DiffTabClose onClose={closeBranchDiff} />}
                     </button>
                   );
                 })}
@@ -1732,11 +1765,14 @@ function App() {
                     const { label, iconName, badge } = tabMeta(tab);
                     return (
                       <div key={tab} data-probe-tab={tab} data-probe-label={expanded ? '1' : undefined} style={css.tab(expanded)}>
-                        <Codicon name={iconName} style={{ marginRight: expanded ? '5px' : '0', fontSize: '13px' }} />
+                        {tab === 'branchdiff'
+                          ? <DiffTabIcon marginRight={expanded ? '5px' : '0'} />
+                          : <Codicon name={iconName} style={{ marginRight: expanded ? '5px' : '0', fontSize: '13px' }} />}
                         {expanded && <span style={{ overflow: 'hidden', display: 'inline-block' }}>{label}</span>}
                         {badge > 0 && (
                           <span style={css.pushBadge}>{formatBadgeCount(badge)}</span>
                         )}
+                        {tab === 'branchdiff' && <DiffTabClose />}
                       </div>
                     );
                   })}
@@ -1757,10 +1793,13 @@ function App() {
                 onClick={e => openTabMenu('dropdown', e.currentTarget)}
               >
                 <span style={{ display: 'flex', alignItems: 'center', overflow: 'hidden' }}>
-                  <Codicon name={activeMeta.iconName} style={{ marginRight: '5px', fontSize: '13px', flexShrink: 0 }} />
+                  {activeTab === 'branchdiff'
+                    ? <DiffTabIcon marginRight="5px" />
+                    : <Codicon name={activeMeta.iconName} style={{ marginRight: '5px', fontSize: '13px', flexShrink: 0 }} />}
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{activeMeta.label}</span>
                 </span>
                 {activeMeta.badge > 0 && <span style={{ ...css.pushBadge, flexShrink: 0 }}>{formatBadgeCount(activeMeta.badge)}</span>}
+                {activeTab === 'branchdiff' && <DiffTabClose onClose={closeBranchDiff} />}
                 <span style={{ position: 'relative', display: 'flex', marginLeft: 'auto', paddingLeft: '5px', flexShrink: 0 }}>
                   <Codicon name="chevron-down" style={{ fontSize: '13px' }} />
                   {/* Some other tab, listed in the menu, has a count to show. */}
@@ -1778,9 +1817,17 @@ function App() {
                 menuStyle={tabMenu.kind === 'dropdown' ? css.tabDropdownMenu : undefined}
                 items={menuTabs.map(tab => {
                   const { label, iconName, badge } = tabMeta(tab);
-                  return { id: tab, label, icon: iconName, badge: badge > 0 ? formatBadgeCount(badge) : undefined };
+                  return {
+                    id: tab,
+                    label,
+                    icon: iconName,
+                    iconNode: tab === 'branchdiff' ? <CompareVennIcon target base size={14} /> : undefined,
+                    badge: badge > 0 ? formatBadgeCount(badge) : undefined,
+                    dismissible: tab === 'branchdiff',
+                  };
                 })}
                 onSelect={id => selectTab(id as TabId)}
+                onDismissItem={id => { if (id === 'branchdiff') closeBranchDiff(); }}
                 onClose={() => setTabMenu(null)}
               />
             )}
@@ -2192,6 +2239,12 @@ function App() {
               filePath: file.path,
               status: file.status,
               oldPath: file.oldPath,
+              leftPath: file.leftPath,
+              rightPath: file.rightPath,
+              leftRef: file.pathCompare?.leftRef,
+              rightRef: file.pathCompare?.rightRef,
+              leftLabel: file.pathCompare?.leftLabel,
+              rightLabel: file.pathCompare?.rightLabel,
             })}
             onShowDirDiff={(dirPath, files) => {
               const first = files[0];
@@ -2201,7 +2254,11 @@ function App() {
                 repoId: first.repoId,
                 ref: first.ref,
                 dirPath,
-                files: files.map(file => ({ path: file.path, status: file.status, oldPath: file.oldPath })),
+                files: files.map(file => ({ path: file.path, status: file.status, oldPath: file.oldPath, leftPath: file.leftPath, rightPath: file.rightPath })),
+                leftRef: first.pathCompare?.leftRef,
+                rightRef: first.pathCompare?.rightRef,
+                leftLabel: first.pathCompare?.leftLabel,
+                rightLabel: first.pathCompare?.rightLabel,
               });
             }}
             onShowHistory={(repoId, filePath, directory) => send({
@@ -2217,6 +2274,12 @@ function App() {
               filePath: file.path,
               status: file.status,
               oldPath: file.oldPath,
+              leftPath: file.leftPath,
+              rightPath: file.rightPath,
+              leftRef: file.pathCompare?.leftRef,
+              rightRef: file.pathCompare?.rightRef,
+              leftLabel: file.pathCompare?.leftLabel,
+              rightLabel: file.pathCompare?.rightLabel,
             })}
             onGetDirFromBranch={(dirPath, files) => {
               const first = files[0];
@@ -2226,15 +2289,42 @@ function App() {
                 repoId: first.repoId,
                 ref: first.ref,
                 dirPath,
-                files: files.map(file => ({ path: file.path, status: file.status, oldPath: file.oldPath })),
+                files: files.map(file => ({ path: file.path, status: file.status, oldPath: file.oldPath, leftPath: file.leftPath, rightPath: file.rightPath })),
+                leftRef: first.pathCompare?.leftRef,
+                rightRef: first.pathCompare?.rightRef,
+                leftLabel: first.pathCompare?.leftLabel,
+                rightLabel: first.pathCompare?.rightLabel,
+              });
+            }}
+            onCompareDirectory={(dirPath, repoId, ref, sideLabel) => send({
+              type: 'COMMIT_BRANCH_DIFF_COMPARE_DIR',
+              repoId,
+              ref,
+              label: sideLabel,
+              dirPath,
+            })}
+            compareDraft={compareDraft}
+            onPickCompare={(side, kind, sides) => {
+              if (!compareRepoId) return;
+              const current = side === 'left'
+                ? { ref: sides.leftRef, label: sides.leftLabel, path: sides.leftRoot }
+                : { ref: sides.rightRef, label: sides.rightLabel, path: sides.rightRoot };
+              if (kind === 'ref') {
+                send({ type: 'COMMIT_BRANCH_DIFF_PICK_REF', repoId: compareRepoId, side, label: current.label, path: current.path });
+                return;
+              }
+              send({ type: 'COMMIT_BRANCH_DIFF_PICK_PATH', repoId: compareRepoId, side, ref: current.ref, label: current.label, path: current.path });
+            }}
+            onConfirmCompare={sides => {
+              if (!compareRepoId) return;
+              send({
+                type: 'COMMIT_BRANCH_DIFF_SET_SIDES',
+                repoId: compareRepoId,
+                left: { ref: sides.leftRef, label: sides.leftLabel, path: sides.leftRoot },
+                right: { ref: sides.rightRef, label: sides.rightLabel, path: sides.rightRoot },
               });
             }}
             onRefresh={() => send({ type: 'COMMIT_BRANCH_DIFF_REFRESH' })}
-            onClose={() => {
-              setBranchDiff(null);
-              setActiveTab('changes');
-              send({ type: 'COMMIT_BRANCH_DIFF_CLOSE' });
-            }}
           />
         )}
 
@@ -2604,6 +2694,36 @@ function App() {
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
+function DiffTabIcon({ marginRight }: { marginRight: string }) {
+  return (
+    <span style={{ display: 'flex', marginRight, flexShrink: 0 }}>
+      <CompareVennIcon target base size={14} />
+    </span>
+  );
+}
+
+function DiffTabClose({ onClose }: { onClose?: () => void }) {
+  const [hover, setHover] = useState(false);
+  return (
+    <span
+      role={onClose ? 'button' : undefined}
+      title={onClose ? l10n.t('Close') : undefined}
+      aria-label={onClose ? l10n.t('Close') : undefined}
+      style={{
+        ...css.tabClose,
+        background: hover ? 'var(--vscode-toolbar-hoverBackground)' : 'transparent',
+        opacity: hover ? 1 : 0.75,
+      }}
+      onMouseDown={onClose ? event => event.stopPropagation() : undefined}
+      onClick={onClose ? event => { event.stopPropagation(); onClose(); } : undefined}
+      onMouseEnter={onClose ? () => setHover(true) : undefined}
+      onMouseLeave={onClose ? () => setHover(false) : undefined}
+    >
+      <Codicon name="close" style={{ fontSize: '12px' }} />
+    </span>
+  );
+}
+
 const css = {
   app: {
     display: 'flex', flexDirection: 'column' as const, height: '100vh',
@@ -2673,6 +2793,17 @@ const css = {
     borderRadius: 0,
     // Bottom edge only: the −6px spread cancels the 6px blur on the sides and top, and the 6px offset pushes it all below.
     boxShadow: '0 6px 6px -6px rgba(0,0,0,0.3)',
+  } as React.CSSProperties,
+  tabClose: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '16px',
+    height: '16px',
+    marginLeft: '4px',
+    borderRadius: '3px',
+    flexShrink: 0,
+    opacity: 0.75,
   } as React.CSSProperties,
   pushBadge: {
     background: 'var(--vscode-badge-background)',

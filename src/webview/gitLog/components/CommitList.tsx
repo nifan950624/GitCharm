@@ -1048,6 +1048,7 @@ export function CommitList({ layout, sourceCommits, selectedHash, repoColors: _r
             onPush={!isRemote ? () => post({ type: 'LOG_PUSH_BRANCH_PICK', repoIds: [repoId], branchName: group.label }) : undefined}
             onDelete={() => post({ type: 'LOG_DELETE_BRANCH_MULTI', requestId: generateId(), repoIds: [repoId], branchName: refName })}
             onDiffWithWorkingTree={() => post({ type: 'LOG_DIFF_WITH_WORKING_TREE', label: group.label, refs: [{ repoId, ref: refName }] })}
+            onCompareDirectories={() => post({ type: 'LOG_COMPARE_DIRECTORIES', repoId, ref: refName, label: group.label })}
           />
         );
       })()}

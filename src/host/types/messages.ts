@@ -189,9 +189,10 @@ export type HostToCommitMsg =
   | { type: 'COMMIT_SWITCH_TAB'; tab: CommitPanelTabId }
   | { type: 'COMMIT_DESELECT_FILE'; filePath: string }
   /** Directory tree of a branch compared with the working tree, shown on the Commit Panel's Diff tab. */
-  | { type: 'COMMIT_BRANCH_DIFF'; label: string; groups: Array<{ repoId: string; ref: string; files: Array<{ path: string; status: string; oldPath?: string }> }>; focus?: boolean }
-  | { type: 'COMMIT_BRANCH_DIFF_FILES'; groups: Array<{ repoId: string; ref: string; files: Array<{ path: string; status: string; oldPath?: string }> }> }
-  | { type: 'COMMIT_BRANCH_DIFF_CLEAR' };
+  | { type: 'COMMIT_BRANCH_DIFF'; label: string; groups: Array<{ repoId: string; ref: string; files: Array<{ path: string; status: string; oldPath?: string; leftPath?: string; rightPath?: string }>; pathCompare?: { leftRef: string; rightRef: string; leftLabel: string; rightLabel: string; leftRoot: string; rightRoot: string } }>; focus?: boolean }
+  | { type: 'COMMIT_BRANCH_DIFF_FILES'; groups: Array<{ repoId: string; ref: string; files: Array<{ path: string; status: string; oldPath?: string; leftPath?: string; rightPath?: string }>; pathCompare?: { leftRef: string; rightRef: string; leftLabel: string; rightLabel: string; leftRoot: string; rightRoot: string } }> }
+  | { type: 'COMMIT_BRANCH_DIFF_CLEAR' }
+  | { type: 'COMMIT_BRANCH_DIFF_PICK_RESULT'; side: 'left' | 'right'; ref: string; label: string; path: string };
 
 // ─── Commit Panel: WebView → Host ────────────────────────────────────────────
 
@@ -200,12 +201,16 @@ export type CommitToHostMsg =
   | { type: 'COMMIT_PERSIST_MESSAGE'; message: string }
   /** The tab the user switched to, remembered for the "last used" default tab. */
   | { type: 'COMMIT_ACTIVE_TAB'; tab: CommitPanelTabId }
-  | { type: 'COMMIT_BRANCH_DIFF_SHOW'; repoId: string; ref: string; filePath: string; status: string; oldPath?: string }
-  | { type: 'COMMIT_BRANCH_DIFF_SHOW_DIR'; repoId: string; ref: string; dirPath: string; files: Array<{ path: string; status: string; oldPath?: string }> }
-  | { type: 'COMMIT_BRANCH_DIFF_GET'; repoId: string; ref: string; filePath: string; status: string; oldPath?: string }
-  | { type: 'COMMIT_BRANCH_DIFF_GET_DIR'; repoId: string; ref: string; dirPath: string; files: Array<{ path: string; status: string; oldPath?: string }> }
+  | { type: 'COMMIT_BRANCH_DIFF_SHOW'; repoId: string; ref: string; filePath: string; status: string; oldPath?: string; leftPath?: string; rightPath?: string; leftRef?: string; rightRef?: string; leftLabel?: string; rightLabel?: string }
+  | { type: 'COMMIT_BRANCH_DIFF_SHOW_DIR'; repoId: string; ref: string; dirPath: string; files: Array<{ path: string; status: string; oldPath?: string; leftPath?: string; rightPath?: string }>; leftRef?: string; rightRef?: string; leftLabel?: string; rightLabel?: string }
+  | { type: 'COMMIT_BRANCH_DIFF_GET'; repoId: string; ref: string; filePath: string; status: string; oldPath?: string; leftPath?: string; rightPath?: string; leftRef?: string; rightRef?: string; leftLabel?: string; rightLabel?: string }
+  | { type: 'COMMIT_BRANCH_DIFF_GET_DIR'; repoId: string; ref: string; dirPath: string; files: Array<{ path: string; status: string; oldPath?: string; leftPath?: string; rightPath?: string }>; leftRef?: string; rightRef?: string; leftLabel?: string; rightLabel?: string }
+  | { type: 'COMMIT_BRANCH_DIFF_COMPARE_DIR'; repoId: string; ref: string; label: string; dirPath: string }
   | { type: 'COMMIT_BRANCH_DIFF_CLOSE' }
   | { type: 'COMMIT_BRANCH_DIFF_REFRESH' }
+  | { type: 'COMMIT_BRANCH_DIFF_PICK_REF'; repoId: string; side: 'left' | 'right'; label: string; path: string }
+  | { type: 'COMMIT_BRANCH_DIFF_PICK_PATH'; repoId: string; side: 'left' | 'right'; ref: string; label: string; path: string }
+  | { type: 'COMMIT_BRANCH_DIFF_SET_SIDES'; repoId: string; left: { ref: string; label: string; path: string }; right: { ref: string; label: string; path: string } }
   | { type: 'COMMIT_REQUEST_DIFF'; requestId: string; repoId: string; filePath: string; staged: boolean }
   | { type: 'COMMIT_STAGE_FILES'; requestId: string; repoId: string; paths: string[] }
   | { type: 'COMMIT_UNSTAGE_FILES'; requestId: string; repoId: string; paths: string[] }
@@ -462,6 +467,7 @@ export type LogToHostMsg =
   | { type: 'LOG_OPEN_WORKING_TREE_FILE_DIFF'; repoId: string; filePath: string; fileStatus: string; oldPath?: string }
   /** Opens the working-tree comparison for the selected branch in an editor tab. */
   | { type: 'LOG_DIFF_WITH_WORKING_TREE'; label: string; refs: { repoId: string; ref: string }[] }
+  | { type: 'LOG_COMPARE_DIRECTORIES'; repoId: string; ref: string; label: string }
   | { type: 'LOG_SHOW_IN_COMMIT_PANEL' }
   | { type: 'LOG_OPEN_MAX_COMMITS_SETTING' }
   | { type: 'LOG_FILTERS_ACTIVE'; active: boolean }

@@ -4,8 +4,13 @@ import type { WorkspaceGitManager } from '../git/WorkspaceGitManager';
 import { openWorkingTreeFileChanges, workingTreeChangesTitle, workingTreeFileDiff } from './CompareWithCommand';
 import { showGitError } from '../utils/gitErrorUtils';
 
-export interface BranchDiffFile { path: string; status: string; oldPath?: string }
-export interface BranchDiffGroup { repoId: string; ref: string; files: BranchDiffFile[] }
+export interface BranchDiffFile { path: string; status: string; oldPath?: string; leftPath?: string; rightPath?: string }
+export interface BranchDiffGroup {
+  repoId: string;
+  ref: string;
+  files: BranchDiffFile[];
+  pathCompare?: { leftRef: string; rightRef: string; leftLabel: string; rightLabel: string; leftRoot: string; rightRoot: string };
+}
 
 /** Changed files per repository. `null` when a repository could not be read (already reported). */
 export async function loadBranchDiffGroups(
@@ -229,4 +234,47 @@ async function closeDiffTabs(
   await closeTabs(tabs);
   if (openFileDiff && !isOpen(openFileDiff.tab)) openFileDiff = null;
   if (openChanges && dirPath === openChanges.dirPath) openChanges = null;
+}
+
+/** Opens one prepared diff in the editor tab this view already uses. */
+export async function showPreparedFileDiff(repo: GitService, key: string, original: vscode.Uri, modified: vscode.Uri, title: string): Promise<void> {
+  await enqueue(() => openPrepared(repo, key, original, modified, title));
+}
+
+/** Opens the multi-file diff for a directory comparison. */
+export async function showPreparedDirDiff(
+  dirPath: string,
+  title: string,
+  resources: Array<[vscode.Uri, vscode.Uri, vscode.Uri]>,
+): Promise<void> {
+  if (resources.length === 0) return;
+  const before = new Set(vscode.window.tabGroups.all.flatMap(group => group.tabs));
+  await vscode.commands.executeCommand('vscode.changes', title, resources);
+  const added = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab => !before.has(tab));
+  openChanges = { dirPath, label: added[0]?.label ?? title };
+}
+
+/** Closes diff tabs this view opened for a directory comparison. */
+export async function closeLabeledDiffs(titles: string[]): Promise<void> {
+  await closeTabs(titles.flatMap(title => tabsWithLabel(title)));
+  if (openFileDiff && !isOpen(openFileDiff.tab)) openFileDiff = null;
+  if (openChanges && titles.includes(openChanges.label)) openChanges = null;
+}
+
+async function openPrepared(repo: GitService, key: string, original: vscode.Uri, modified: vscode.Uri, title: string): Promise<void> {
+  if (openFileDiff && openFileDiff.root === repo.rootPath && openFileDiff.filePath === key && isOpen(openFileDiff.tab)) return;
+  if (openFileDiff) {
+    const previous = openFileDiff;
+    openFileDiff = null;
+    await closeTabs([previous.tab, ...tabsWithEnds(previous.original, previous.modified)]);
+  }
+  const before = new Set(diffTabs());
+  await vscode.commands.executeCommand('vscode.diff', original, modified, title, { preview: true });
+  const added = diffTabs().filter(tab => !before.has(tab));
+  const titled = tabsWithLabel(title).filter(tab => tab.input instanceof vscode.TabInputTextDiff);
+  const matched = tabsWithEnds(endKey(original), endKey(modified));
+  const tab = added[added.length - 1] ?? titled[titled.length - 1] ?? matched[matched.length - 1];
+  if (tab?.input instanceof vscode.TabInputTextDiff) {
+    openFileDiff = { tab, root: repo.rootPath, filePath: key, original: endKey(tab.input.original), modified: endKey(tab.input.modified) };
+  }
 }

@@ -30,6 +30,7 @@ interface Props {
   onPull: (repoIds: string[], branchName: string) => void;
   onPush: (repoIds: string[], branchName: string) => void;
   onDiffWithWorkingTree: (refs: { repoId: string; ref: string }[], label: string) => void;
+  onCompareDirectories: (repoId: string, ref: string, label: string) => void;
   onCheckoutTag: (repoIds: string[], tagName: string) => void;
   onMergeTag: (repoIds: string[], tagName: string) => void;
   onPushTag: (repoId: string, tagName: string) => void;
@@ -219,7 +220,7 @@ function buildMergedTags(tags: TagInfo[]): MergedTag[] {
 
 export const BranchSidebar = forwardRef<HTMLDivElement, Props>(function BranchSidebar({
   repos, branches, tags, filter, selectedBranchFilter, activeRepoId, onFilterChange, onBranchFilterSelect, onBranchFocus,
-  onCheckout, onNewBranch, onMerge, onRebase, onInteractiveRebase, onRename, onDelete, onFetchRepo: _onFetchRepo, onPull, onPush, onDiffWithWorkingTree,
+  onCheckout, onNewBranch, onMerge, onRebase, onInteractiveRebase, onRename, onDelete, onFetchRepo: _onFetchRepo, onPull, onPush, onDiffWithWorkingTree, onCompareDirectories,
   onCheckoutTag, onMergeTag, onPushTag, onDeleteTag, hidden,
 }, ref) {
   // A submodule's own default branch (develop, px4, rolling…) only earns a star when the
@@ -536,6 +537,10 @@ export const BranchSidebar = forwardRef<HTMLDivElement, Props>(function BranchSi
                 return [{ repoId: instance.repoId, ref: instance.name }];
               });
               onDiffWithWorkingTree(refs, contextMenu.merged.baseName);
+              setContextMenu(null);
+            }}
+            onCompareDirectories={() => {
+              onCompareDirectories(opInst.repoId, opInst.name, contextMenu.merged.baseName);
               setContextMenu(null);
             }}
           />
@@ -1035,7 +1040,7 @@ function TagContextMenu({ mergedTag, x, y, canDelete, onClose, onCheckout, onMer
   );
 }
 
-export function BranchContextMenu({ branchName, x, y, canDelete, onClose, onCheckout, onNewBranch, onMerge, onRebase, onInteractiveRebase, onRename, onDelete, onPull, onPush, onDiffWithWorkingTree }: {
+export function BranchContextMenu({ branchName, x, y, canDelete, onClose, onCheckout, onNewBranch, onMerge, onRebase, onInteractiveRebase, onRename, onDelete, onPull, onPush, onDiffWithWorkingTree, onCompareDirectories }: {
   branchName: string;
   x: number; y: number;
   canDelete: boolean;
@@ -1050,6 +1055,7 @@ export function BranchContextMenu({ branchName, x, y, canDelete, onClose, onChec
   onPull?: () => void;
   onPush?: () => void;
   onDiffWithWorkingTree?: () => void;
+  onCompareDirectories?: () => void;
 }) {
   const copyName = () => {
     navigator.clipboard.writeText(branchName).catch(() => {});
@@ -1059,6 +1065,7 @@ export function BranchContextMenu({ branchName, x, y, canDelete, onClose, onChec
     { icon: 'arrow-right', label: l10n.t('Checkout "{0}"', branchName), action: onCheckout },
     { icon: 'git-branch', label: l10n.t('New Branch from "{0}"...', branchName), action: onNewBranch },
     ...(onDiffWithWorkingTree ? [{ icon: 'diff', label: l10n.t('Show Diff with Working Tree'), action: onDiffWithWorkingTree }] : []),
+    ...(onCompareDirectories ? [{ icon: 'folder-opened', label: l10n.t('Compare Directories…'), action: onCompareDirectories }] : []),
     { sep: true },
     { icon: 'git-merge', label: l10n.t('Merge into current'), action: onMerge },
     { icon: 'repo-forked', label: l10n.t('Rebase onto "{0}"', branchName), action: onRebase },

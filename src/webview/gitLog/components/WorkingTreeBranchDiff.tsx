@@ -5,17 +5,31 @@ import { GenericFileTree, type GenericTreeFile } from '../../shared/GenericFileT
 import { handleTreeNavKeyDown } from '../../shared/keyboardNav';
 import { plural } from '../../shared/l10n';
 import * as l10n from '@vscode/l10n';
+import { DiffCompareHeader } from './DiffCompareHeader';
+
+export interface PathCompareSides {
+  leftRef: string;
+  rightRef: string;
+  leftLabel: string;
+  rightLabel: string;
+  leftRoot: string;
+  rightRoot: string;
+}
 
 export interface WorkingTreeDiffFile extends GenericTreeFile {
   oldPath?: string;
+  leftPath?: string;
+  rightPath?: string;
   repoId: string;
   ref: string;
+  pathCompare?: PathCompareSides;
 }
 
 export interface WorkingTreeDiffGroup {
   repoId: string;
   ref: string;
-  files: Array<{ path: string; status: string; oldPath?: string }>;
+  files: Array<{ path: string; status: string; oldPath?: string; leftPath?: string; rightPath?: string }>;
+  pathCompare?: PathCompareSides;
 }
 
 interface Props {
@@ -28,8 +42,11 @@ interface Props {
   onShowDirDiff: (dirPath: string, files: WorkingTreeDiffFile[]) => void;
   onGetDirFromBranch: (dirPath: string, files: WorkingTreeDiffFile[]) => void;
   onShowHistory: (repoId: string, path: string, directory: boolean) => void;
+  onCompareDirectory: (dirPath: string, repoId: string, ref: string, label: string) => void;
+  compareDraft?: PathCompareSides;
+  onPickCompare?: (side: 'left' | 'right', kind: 'ref' | 'path', sides: PathCompareSides) => void;
+  onConfirmCompare?: (sides: PathCompareSides) => void;
   onRefresh: () => void;
-  onClose: () => void;
 }
 
 type DiffMenu =
@@ -49,7 +66,7 @@ function statusColor(status: string): string {
   return STATUS_COLORS[status] ?? 'var(--vscode-foreground)';
 }
 
-export function WorkingTreeBranchDiff({ label, groups, repos, iconTheme, onShowDiff, onGetFromBranch, onShowDirDiff, onGetDirFromBranch, onShowHistory, onRefresh, onClose }: Props) {
+export function WorkingTreeBranchDiff({ label, groups, repos, iconTheme, onShowDiff, onGetFromBranch, onShowDirDiff, onGetDirFromBranch, onShowHistory, onCompareDirectory, compareDraft, onPickCompare, onConfirmCompare, onRefresh }: Props) {
   const [dirOverrides, setDirOverrides] = useState<Set<string>>(new Set());
   const [allExpanded, setAllExpanded] = useState<boolean | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -60,6 +77,8 @@ export function WorkingTreeBranchDiff({ label, groups, repos, iconTheme, onShowD
     ...file,
     repoId: group.repoId,
     ref: group.ref,
+    pathCompare: group.pathCompare,
+    detail: file.status !== 'M' && file.oldPath && file.oldPath !== file.path ? file.oldPath : undefined,
   })));
   const multiRepo = groups.length > 1;
 
@@ -115,17 +134,23 @@ export function WorkingTreeBranchDiff({ label, groups, repos, iconTheme, onShowD
     />
   );
 
+  const compared = groups.find(group => group.pathCompare)?.pathCompare;
   return (
     <div style={styles.container}>
       <div style={styles.header}>
-        <div style={styles.title}>
-          {l10n.t('"{0}" vs Working Tree', label)}
-        </div>
-        <div style={styles.headerActions}>
-          <button type="button" style={styles.close} title={l10n.t('Close')} onClick={onClose}>
-            <Codicon name="close" style={{ fontSize: '16px' }} />
-          </button>
-        </div>
+        {compared && onPickCompare && onConfirmCompare ? (
+          <DiffCompareHeader
+            sides={compareDraft ?? compared}
+            pending={!!compareDraft && !sameSides(compareDraft, compared)}
+            onPickRef={side => onPickCompare(side, 'ref', compareDraft ?? compared)}
+            onPickPath={side => onPickCompare(side, 'path', compareDraft ?? compared)}
+            onConfirm={() => onConfirmCompare(compareDraft ?? compared)}
+          />
+        ) : (
+          <div style={styles.title} title={l10n.t('"{0}" vs Working Tree', label)}>
+            {l10n.t('"{0}" vs Working Tree', label)}
+          </div>
+        )}
       </div>
       <div style={styles.toolbar}>
         <span style={styles.count}>{plural(files.length, l10n.t('1 file'), l10n.t('{0} files', files.length))}</span>
@@ -185,19 +210,42 @@ export function WorkingTreeBranchDiff({ label, groups, repos, iconTheme, onShowD
             if (menu.kind === 'file') { setMenu(null); onShowHistory(menu.file.repoId, menu.file.path, false); }
             else { setMenu(null); onShowHistory(menu.repoId, menu.dirPath, true); }
           }}
+          allowGet={menu.kind === 'file' ? canTake(menu.file) : menu.files.every(canTake)}
+          onCompareDir={menu.kind === 'dir' ? () => {
+            const file = menu.files[0];
+            const shown = file?.pathCompare;
+            setMenu(null);
+            onCompareDirectory(
+              menu.dirPath,
+              menu.repoId,
+              shown ? shown.rightRef : (file?.ref ?? ''),
+              shown ? shown.rightLabel : (file?.ref ?? ''),
+            );
+          } : undefined}
         />
       )}
     </div>
   );
 }
 
-function FileMenu({ x, y, onClose, onShowDiff, onGetFromBranch, onShowHistory }: {
+function sameSides(left: PathCompareSides, right: PathCompareSides): boolean {
+  return left.leftRef === right.leftRef && left.leftRoot === right.leftRoot
+    && left.rightRef === right.rightRef && left.rightRoot === right.rightRoot;
+}
+
+function canTake(file: WorkingTreeDiffFile): boolean {
+  return !file.pathCompare || file.pathCompare.rightRef === '';
+}
+
+function FileMenu({ x, y, onClose, onShowDiff, onGetFromBranch, onShowHistory, onCompareDir, allowGet }: {
   x: number;
   y: number;
   onClose: () => void;
   onShowDiff: () => void;
   onGetFromBranch: () => void;
   onShowHistory: () => void;
+  onCompareDir?: () => void;
+  allowGet: boolean;
 }) {
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
@@ -211,7 +259,7 @@ function FileMenu({ x, y, onClose, onShowDiff, onGetFromBranch, onShowHistory }:
   }, [onClose]);
 
   const left = Math.max(4, Math.min(x, window.innerWidth - 220));
-  const top = Math.max(4, Math.min(y, window.innerHeight - 120));
+  const top = Math.max(4, Math.min(y, window.innerHeight - (onCompareDir ? 160 : 120)));
   const item = (label: string, icon: string, action: () => void) => (
     <button
       type="button"
@@ -236,8 +284,9 @@ function FileMenu({ x, y, onClose, onShowDiff, onGetFromBranch, onShowHistory }:
     <div style={{ ...styles.menu, left, top }} onMouseDown={event => event.stopPropagation()} onContextMenu={event => event.preventDefault()}>
       {item(l10n.t('Show Diff'), 'diff', onShowDiff)}
       {item(l10n.t('Show History'), 'history', onShowHistory)}
-      <div style={styles.menuSep} />
-      {item(l10n.t('Get from Branch'), 'cloud-download', onGetFromBranch)}
+      {onCompareDir && item(l10n.t('Compare with Another Directory…'), 'folder-opened', onCompareDir)}
+      {allowGet && <div style={styles.menuSep} />}
+      {allowGet && item(l10n.t('Get from Branch'), 'cloud-download', onGetFromBranch)}
     </div>
   );
 }
@@ -260,24 +309,13 @@ const styles = {
   title: {
     flex: 1,
     minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
     fontSize: '13px',
     fontWeight: 600,
     lineHeight: '18px',
   },
-  headerActions: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '2px',
-    flexShrink: 0,
-  } as React.CSSProperties,
-  close: {
-    background: 'transparent',
-    border: 'none',
-    color: 'inherit',
-    cursor: 'pointer',
-    padding: '2px',
-    display: 'flex',
-  } as React.CSSProperties,
   toolbar: {
     display: 'flex',
     alignItems: 'center',

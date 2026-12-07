@@ -2433,6 +2433,11 @@ export class GitLogPanelProvider implements vscode.WebviewViewProvider, vscode.D
         break;
       }
 
+      case 'LOG_COMPARE_DIRECTORIES': {
+        await this.commitPanel?.startDirectoryCompare(msg.repoId, msg.ref, msg.label, '');
+        break;
+      }
+
       case 'LOG_OPEN_MAX_COMMITS_SETTING':
         await vscode.commands.executeCommand('gitcharm.openSettings', 'gitLog');
         break;

@@ -17,6 +17,8 @@ export interface GenericTreeFile {
   status: string;
   added?: number;
   removed?: number;
+  /** Extra path shown beside the file name, such as the other side of a rename. */
+  detail?: string;
 }
 
 interface TreeDir<F extends GenericTreeFile> { kind: 'dir'; name: string; path: string; children: TreeNode<F>[] }
@@ -168,7 +170,7 @@ function FileRow<F extends GenericTreeFile>({ file, depth, basePad, noSpacer = f
       // No caller reads the mouse event's fields (all take just the file), so a keyboard
       // event stands in fine for the shared (file, e) signature.
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenFile(file, e as unknown as React.MouseEvent); } }}
-      title={file.path}
+      title={file.detail ? `${file.detail} → ${file.path}` : file.path}
     >
       <TreeGuideLines depth={depth} offset={basePad + GUIDE_OFFSET} step={LEVEL_PAD} />
       {/* Spacer standing in for the sibling dir row's chevron, so this file's icon lines up under a directory's icon rather than under its chevron. */}
@@ -176,6 +178,7 @@ function FileRow<F extends GenericTreeFile>({ file, depth, basePad, noSpacer = f
       <FileIcon name={fname} theme={iconTheme} size={ICON_SIZE} />
       <div style={styles.fileNameGroup}>
         <span style={styles.fileName(color)}>{fname}</span>
+        {file.detail && <span style={styles.dirPath} title={file.detail}>{file.detail}</span>}
         {depth === 0 && dir && <span style={styles.dirPath} title={dir}>{dir}</span>}
       </div>
       <div style={styles.rowActions}>

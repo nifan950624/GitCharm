@@ -452,7 +452,7 @@ export function registerCommands(
         vscode.window.showInformationMessage(vscode.l10n.t('Select a file or folder to compare.'));
         return;
       }
-      await compareWithCommand(manager, fileUri);
+      await compareWithCommand(manager, fileUri, (repoId, left, right) => commitPanel.showDirectoryCompare(repoId, left, right));
     }),
   );
 

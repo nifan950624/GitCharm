@@ -2,6 +2,8 @@ import * as vscode from 'vscode';
 import { guardProtectedBranch } from '../utils/protectedBranches';
 import { SimpleGit } from 'simple-git';
 import { createGit } from './gitClient';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -1375,6 +1377,103 @@ export class GitService {
       if (p) files.push({ status: 'A', path: p });
     }
     return files;
+  }
+
+  /** Blob hash of each file under `folder` (`''` is the repository root). An empty `ref` is the working tree. */
+  async listFilesWithBlobs(ref: string, folder: string): Promise<Map<string, string>> {
+    const spec = folder ? ['--', folder] : [];
+    if (!ref) {
+      const raw = await this.git.raw(['ls-files', '-z', '-c', '-o', '--exclude-standard', ...spec]);
+      const paths = raw.split('\0').map(file => file.replace(/\\/g, '/')).filter(Boolean);
+      const hashes = new Map<string, string>();
+      for (let i = 0; i < paths.length; i += 40) {
+        const slice = paths.slice(i, i + 40);
+        let lines: string[] = [];
+        try {
+          lines = (await this.git.raw(['hash-object', '--', ...slice])).trim().split('\n');
+        } catch {
+          lines = [];
+        }
+        if (lines.length !== slice.length) {
+          lines = [];
+          for (const file of slice) {
+            lines.push((await this.git.raw(['hash-object', '--', file]).catch(() => '')).trim());
+          }
+        }
+        slice.forEach((file, index) => {
+          if (lines[index]) hashes.set(file, lines[index]);
+        });
+      }
+      return hashes;
+    }
+    const raw = await this.git.raw(['ls-tree', '-r', '-z', ref, ...spec]);
+    const hashes = new Map<string, string>();
+    for (const record of raw.split('\0')) {
+      if (!record) continue;
+      const tab = record.indexOf('\t');
+      if (tab < 0) continue;
+      const meta = record.slice(0, tab).split(' ');
+      if (meta[1] !== 'blob' || !meta[2]) continue;
+      hashes.set(record.slice(tab + 1).replace(/\\/g, '/'), meta[2]);
+    }
+    return hashes;
+  }
+
+  /** Repository-relative directories that contain a file. An empty `ref` is the working tree, including untracked files. */
+  async listDirectories(ref: string): Promise<string[]> {
+    const dirs = new Set<string>();
+    if (!ref) {
+      const raw = await this.git.raw(['ls-files', '-z', '-c', '-o', '--exclude-standard']);
+      for (const file of raw.split('\0')) {
+        if (!file) continue;
+        const parts = file.replace(/\\/g, '/').split('/');
+        for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join('/'));
+      }
+    } else {
+      const raw = await this.git.raw(['ls-tree', '-r', '-d', '-z', '--name-only', ref]);
+      for (const dir of raw.split('\0')) {
+        const normalized = dir.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+        if (normalized) dirs.add(normalized);
+      }
+    }
+    return [...dirs].sort((a, b) => a.localeCompare(b));
+  }
+
+  /** Repository-relative file paths. An empty `ref` is the working tree, including untracked files. */
+  async listFilePaths(ref: string): Promise<string[]> {
+    const raw = ref
+      ? await this.git.raw(['ls-tree', '-r', '-z', '--name-only', ref])
+      : await this.git.raw(['ls-files', '-z', '-c', '-o', '--exclude-standard']);
+    return raw.split('\0').map(file => file.replace(/\\/g, '/')).filter(Boolean).sort((a, b) => a.localeCompare(b));
+  }
+
+  /** Writes `sourcePath` from `ref` (empty `ref` is the working tree) onto `destPath` and stages it. */
+  async copyFileToWorktree(ref: string, sourcePath: string, destPath: string): Promise<void> {
+    const destAbs = path.join(this.rootPath, destPath);
+    await fs.promises.mkdir(path.dirname(destAbs), { recursive: true });
+    if (!ref) {
+      if (path.normalize(sourcePath) === path.normalize(destPath)) return;
+      await fs.promises.copyFile(path.join(this.rootPath, sourcePath), destAbs);
+    } else {
+      const blob = (await this.git.raw(['rev-parse', '--verify', `${ref}:${sourcePath}`])).trim();
+      const run = promisify(execFile);
+      const { stdout } = await run('git', ['cat-file', 'blob', blob], {
+        cwd: this.rootPath,
+        encoding: 'buffer',
+        maxBuffer: 64 * 1024 * 1024,
+      });
+      await fs.promises.writeFile(destAbs, stdout);
+    }
+    await this.git.raw(['add', '--', destPath]);
+  }
+
+  /** Removes a working-tree path, staged when git is tracking it. */
+  async removeWorktreePath(filePath: string): Promise<void> {
+    const removed = await this.git.raw(['rm', '-f', '--', filePath]).then(() => true, () => false);
+    if (removed) return;
+    await this.git.raw(['clean', '-f', '--', filePath]).catch(() => undefined);
+    const abs = path.join(this.rootPath, filePath);
+    if (fs.existsSync(abs)) await fs.promises.rm(abs, { force: true });
   }
 
   /**

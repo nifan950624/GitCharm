@@ -1,13 +1,18 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import * as l10n from '@vscode/l10n';
 import { Codicon } from '../../shared/Codicon';
 
 export interface ContextMenuItem {
   id: string;
   label: string;
   icon: string;
+  /** Drawn instead of the codicon named by `icon`. */
+  iconNode?: React.ReactNode;
   danger?: boolean;
   /** Count shown as a pill at the right edge of the item, styled like VS Code's own badges. */
   badge?: string;
+  /** A close control at the right edge. Clicking it calls `onDismissItem` instead of selecting the row. */
+  dismissible?: boolean;
   /** Nested entries. The row opens them beside the menu instead of selecting an action. */
   children?: ContextMenuEntry[];
   separator?: false;
@@ -23,6 +28,8 @@ interface Props {
   items: ContextMenuEntry[];
   onSelect: (id: string) => void;
   onClose: () => void;
+  /** Called by a row's close control. The menu also closes. */
+  onDismissItem?: (id: string) => void;
   /** Fixed menu width in px (e.g. to match the button it drops down from) instead of sizing to its content. */
   width?: number;
   /** The element the menu drops down from — presses on it don't count as "outside", so its own click handler can toggle the menu closed instead of it closing and immediately reopening. */
@@ -31,7 +38,7 @@ interface Props {
   menuStyle?: React.CSSProperties;
 }
 
-export function ContextMenu({ x, y, items, onSelect, onClose, width, anchor, menuStyle }: Props) {
+export function ContextMenu({ x, y, items, onSelect, onClose, onDismissItem, width, anchor, menuStyle }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number; maxHeight?: number } | null>(null);
 
@@ -91,15 +98,16 @@ export function ContextMenu({ x, y, items, onSelect, onClose, width, anchor, men
 
   return (
     <div ref={ref} style={{ ...styles.menu, ...menuStyle, ...style }}>
-      <MenuRows items={items} onSelect={onSelect} onClose={onClose} openLeft={openLeft} />
+      <MenuRows items={items} onSelect={onSelect} onClose={onClose} onDismissItem={onDismissItem} openLeft={openLeft} />
     </div>
   );
 }
 
-function MenuRows({ items, onSelect, onClose, openLeft }: {
+function MenuRows({ items, onSelect, onClose, onDismissItem, openLeft }: {
   items: ContextMenuEntry[];
   onSelect: (id: string) => void;
   onClose: () => void;
+  onDismissItem?: (id: string) => void;
   openLeft: boolean;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
@@ -125,14 +133,26 @@ function MenuRows({ items, onSelect, onClose, openLeft }: {
               onMouseEnter={e => { e.currentTarget.style.background = 'var(--vscode-menu-selectionBackground)'; e.currentTarget.style.color = it.danger ? 'var(--vscode-errorForeground)' : 'var(--vscode-menu-selectionForeground)'; }}
               onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = it.danger ? 'var(--vscode-errorForeground)' : 'var(--vscode-menu-foreground, var(--vscode-foreground))'; }}
             >
-              <Codicon name={it.icon} style={styles.icon} />
+              {it.iconNode ?? <Codicon name={it.icon} style={styles.icon} />}
               <span style={styles.label}>{it.label}</span>
               {it.badge && <span style={styles.badge}>{it.badge}</span>}
+              {it.dismissible && (
+                <span
+                  role="button"
+                  title={l10n.t('Close')}
+                  aria-label={l10n.t('Close')}
+                  style={styles.dismiss}
+                  onMouseDown={event => event.stopPropagation()}
+                  onClick={event => { event.stopPropagation(); onDismissItem?.(it.id); onClose(); }}
+                >
+                  <Codicon name="close" style={{ fontSize: '12px' }} />
+                </span>
+              )}
               {hasChildren && <Codicon name="chevron-right" style={styles.chevron} />}
             </div>
             {hasChildren && openId === it.id && (
               <div style={{ ...styles.menu, ...styles.flyout(openLeft) }}>
-                <MenuRows items={nested} onSelect={onSelect} onClose={onClose} openLeft={openLeft} />
+                <MenuRows items={nested} onSelect={onSelect} onClose={onClose} onDismissItem={onDismissItem} openLeft={openLeft} />
               </div>
             )}
           </div>
@@ -185,6 +205,16 @@ const styles = {
     right: openLeft ? 'calc(100% - 4px)' : undefined,
     zIndex: 1,
   }),
+  dismiss: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '16px',
+    height: '16px',
+    borderRadius: '3px',
+    flexShrink: 0,
+    opacity: 0.75,
+  } as React.CSSProperties,
   badge: {
     background: 'var(--vscode-badge-background)',
     color: 'var(--vscode-badge-foreground)',
