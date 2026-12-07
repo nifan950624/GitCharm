@@ -2,7 +2,7 @@
   "name": "gitcharm-plus",
   "displayName": "GitCharm Plus",
   "description": "%extension.description%",
-  "version": "0.10.3",
+  "version": "0.10.4",
   "publisher": "nifan950624",
   "license": "GPL-3.0-only",
   "repository": {

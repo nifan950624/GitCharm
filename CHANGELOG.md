@@ -2,7 +2,15 @@
 
 All notable changes to GitCharm are documented in this file.
 
-## Unreleased
+## v0.10.4
+
+### ✨ New Features
+- Compare a directory or file with another branch and path. In the Explorer, right-click a file or folder and choose **Compare Directory or File…**. The clicked path stays on the working tree. The Diff tab shows both sides: a branch and a short path on each, chosen with VS Code's quick pick. **Show Diff** applies the selection. **Show Diff with Working Tree** opens the same tab. The working tree side cannot be switched to another ref. Close the comparison from the Diff tab
+
+### 🔧 Other
+- This fork publishes as **GitCharm Plus** (`gitcharm-plus`), so it can be installed beside the original GitCharm
+
+## v0.10.3
 
 ### ✨ New Features
 - The commit box has a **Git hooks** checkbox after Amend and History, on by default. Turn it off to commit without running Git hooks (`git commit --no-verify`). A narrow panel truncates the label instead of wrapping it
