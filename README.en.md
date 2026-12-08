@@ -46,7 +46,7 @@ On top of the upstream features, this fork has already changed the following:
 - **Log.** The branch list and the commit list are searched separately, and the filter bar stays visible. Branch compare uses compact colored chips. The commit graph can be hidden. File and folder history follows renames when filtering the path. Jumping from an annotation lands on that commit. Opening a diff reuses the same editor tab.
 - **Commit and shelve.** The commit box can skip Git hooks. Setting changes aside uses Shelf; there is no Stash page. Amend can reuse the previous message and files.
 - **Rebase and push.** Rebase works in editors that do not expose the rebase API, including Cursor. A rebase can start while the index already has staged files. When a remote hook rejects a push, the message is the reason the remote sent. Saving a file no longer walks the whole history just to compute ahead/behind.
-- **Interface.** Section titles no longer carry an icon. Diff actions sit on one row in the file toolbar, instead of floating over the view toggles. The log filter bar stays open, and the search fields are square like the other inputs. Branch compare uses the theme's blue and purple, so the two sides are not the same color and it stays clear which side is which. The annotation jump is text only.
+- **Interface.** Section titles no longer carry an icon. Diff actions sit on one row in the file toolbar, instead of floating over the view toggles. The log filter bar stays open, and the search fields are square like the other inputs. Branch compare uses the theme's blue and purple, so the two sides are not the same color and it stays clear which side is which. The annotation jump is text only. In the Explorer, **Compare Directory or File…** is in the **GitCharm Plus** submenu, next to Show File History.
 - **Removed.** The built-in AI features (commit messages, diff explanations, conflict help, and pull request titles) and the MCP server for coding assistants are gone. Conflicts still use VS Code's 3-way merge editor.
 
 ## ✨ Features
@@ -108,6 +108,7 @@ Supports **GitHub, GitLab, Bitbucket Cloud, Gitea/Forgejo, Azure DevOps, and Azu
 - **Git profiles**: switch the identity used for commits (`user.name` / `user.email`) per workspace.
 - **Git annotations**: an inline blame column and end-of-line ghost text, linked to the log.
 - **Conflicts**: resolved in VS Code's 3-way merge editor.
+- **Compare a directory or file**: in the Explorer or the editor, right-click a file or folder, open **GitCharm Plus**, and choose **Compare Directory or File…**. The clicked path stays on the working tree; the other side is a branch and a path.
 - **Protected branches**: committing or pushing to one asks first; a force push is refused.
 - **Branches that lost their remote**: you are notified when a local branch's remote is deleted.
 
@@ -157,7 +158,7 @@ Commands you will use often:
 | `GitCharm Plus: Push All` / `Sync All (Pull + Push)` | Push every repository, or pull and then push. |
 | `GitCharm Plus: Interactive Rebase...` | Interactively rebase the current branch. |
 | `GitCharm Plus: Show File History` | Show the Git history of the current file. |
-| `GitCharm Plus: Compare with...` | Compare a file or folder with a branch, tag, or commit. |
+| `GitCharm Plus: Compare Directory or File…` | In the Explorer or the editor, right-click and choose it from the **GitCharm Plus** menu. The clicked file or folder stays on the working tree; the other side is a branch and a path. |
 | `GitCharm Plus: Toggle Git Annotations` | Show or hide inline blame in the current editor. |
 | `GitCharm Plus: Undock` | Move the log panel to an editor tab or a new window. |
 | `GitCharm Plus: Switch Git Profile` | Switch the Git identity used by the workspace. |

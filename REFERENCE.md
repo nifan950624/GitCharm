@@ -44,7 +44,7 @@ All commands are in the Command Palette under **GitCharm**. Some only appear whe
 | Command | Description |
 |:--|:--|
 | `GitCharm: Show File History` | Shows the Git history of the active file. |
-| `GitCharm: Compare with...` | Diffs a file or folder against a chosen branch, tag, or commit. |
+| `GitCharm Plus: Compare Directory or File…` | In the Explorer or the editor, under the **GitCharm Plus** menu. The clicked file or folder stays on the working tree; the other side is a branch and a path. |
 | `GitCharm: Open Git Annotations` / `Close Git Annotations` / `Toggle Git Annotations` | Shows or hides inline blame annotations in the active editor. |
 | `GitCharm: Open Merge Editor` | Opens VS Code's merge editor for the active conflicted file. |
 

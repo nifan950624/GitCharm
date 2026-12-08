@@ -46,7 +46,7 @@ GitCharm Plus 从 [RioNoir/GitCharm](https://github.com/RioNoir/GitCharm) fork �
 - **日志。** 分支列表和提交列表分开搜索，筛选条保持可见。分支对比用紧凑的彩色标签。提交图可以关掉。文件和文件夹历史会跟着重命名过滤路径。从注解跳进日志时停在那条提交上。打开差异时复用同一个编辑器标签。
 - **提交与搁置。** 提交框可以关掉 Git hooks。搁置改动用 Shelf，不再提供 Stash 页。修订提交可以沿用上一次的说明和文件。
 - **变基与推送。** 在没有暴露 rebase API 的编辑器（例如 Cursor）里也能变基。索引里已有暂存文件时也可以开始变基。远端钩子拒绝推送时，提示里是远端给出的原因。保存文件时不再为了计算领先/落后而走一遍整段历史。
-- **界面。** 分组标题旁不再放图标。差异操作收进文件工具栏的同一行，不再浮在视图切换上面。日志的筛选条保持展开，搜索框改成和其他输入框一样的直角。分支对比改用主题里的蓝和紫，避免两侧同色、分不清在比哪一边。注解上的跳转只留文字。
+- **界面。** 分组标题旁不再放图标。差异操作收进文件工具栏的同一行，不再浮在视图切换上面。日志的筛选条保持展开，搜索框改成和其他输入框一样的直角。分支对比改用主题里的蓝和紫，避免两侧同色、分不清在比哪一边。注解上的跳转只留文字。资源管理器里的 **比较目录或文件…** 在 **GitCharm Plus** 子菜单中，和显示历史记录放在一起。
 - **去掉的部分。** 内置 AI（生成提交说明、解释差异、处理冲突、写拉取请求标题）和给编程助手用的 MCP 服务已经移除。冲突仍用 VS Code 的三方合并编辑器。
 
 ## ✨ 功能
@@ -108,6 +108,7 @@ GitCharm Plus 从 [RioNoir/GitCharm](https://github.com/RioNoir/GitCharm) fork �
 - **Git 配置档案**：按工作区切换提交用的身份（`user.name` / `user.email`）。
 - **Git 注解**：行内 blame 列和行尾虚影文字，并链到日志。
 - **冲突**：用 VS Code 的三方合并编辑器解决。
+- **比较目录或文件**：在资源管理器或编辑器里右键文件或文件夹，打开 **GitCharm Plus**，选择 **比较目录或文件…**。点中的路径留在工作区这一侧，另一侧选择分支和路径。
 - **受保护分支**：向这些分支提交或推送前会先询问，强制推送会被拒绝。
 - **失去远程的分支**：本地分支的远程被删掉时会通知。
 
@@ -157,7 +158,7 @@ code --install-extension gitcharm-plus-<version>.vsix
 | `GitCharm Plus: Push All` / `Sync All (Pull + Push)` | 推送所有仓库，或先拉取再推送。 |
 | `GitCharm Plus: Interactive Rebase...` | 对当前分支做交互式变基。 |
 | `GitCharm Plus: Show File History` | 显示当前文件的 Git 历史。 |
-| `GitCharm Plus: Compare with...` | 把文件或文件夹与分支、标签或提交比较。 |
+| `GitCharm Plus: Compare Directory or File…` | 资源管理器或编辑器中右键，在 **GitCharm Plus** 菜单里选择。点中的文件或文件夹留在工作区，另一侧选择分支和路径。 |
 | `GitCharm Plus: Toggle Git Annotations` | 在当前编辑器里显示或隐藏行内 blame。 |
 | `GitCharm Plus: Undock` | 把日志面板移到编辑器标签或新窗口。 |
 | `GitCharm Plus: Switch Git Profile` | 切换工作区使用的 Git 身份。 |

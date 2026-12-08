@@ -2,6 +2,11 @@
 
 All notable changes to GitCharm are documented in this file.
 
+## v0.10.5
+
+### 🔧 Other
+- **Compare Directory or File…** in the Explorer is inside the **GitCharm Plus** submenu, next to **Show File History**, instead of its own context-menu row. The editor menu already kept it there
+
 ## v0.10.4
 
 ### ✨ New Features
