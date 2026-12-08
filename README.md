@@ -32,6 +32,48 @@ GitCharm Plus 把 JetBrains IDE 里的 Git 工作流放到 VS Code：一个提�
 | 注解（Annotate） | Git 注解：行内 blame 和行尾虚影文字，并链到日志 |
 | 交互式变基 | 交互式变基编辑器：pick、reword、edit、squash、fixup、drop，可拖动排序 |
 
+## 界面
+
+活动栏里的 **GitCharm Plus** 用来提交，底部的 **GitCharm Plus 日志** 用来看历史。每张图只放一块界面。
+
+### 日志
+
+分支和标签在左，提交在右。筛选条保持展开。当前分支标出领先和落后。
+
+<p align="center">
+  <img src="media/screenshots/plus-log.png" alt="日志：左侧是分支和标签，右侧是提交，筛选条保持展开" width="920">
+</p>
+
+### 分支菜单
+
+在左侧右键一条分支：签出、从它新建分支、看它和工作树的差异、比较目录、合并、变基、拉取、推送、重命名，或复制分支名。
+
+<p align="center">
+  <img src="media/screenshots/plus-branch-menu.png" alt="分支右键菜单" width="360">
+</p>
+
+### 提交菜单
+
+在右侧右键一条提交：复制修订号、打开完整详情、比较对象、新建分支、管理标签、签出、创建补丁、拣选、把当前分支重置到此处，或从这里开始交互式变基。
+
+<p align="center">
+  <img src="media/screenshots/plus-commit-menu.png" alt="提交右键菜单" width="380">
+</p>
+
+### 比较目录或文件
+
+差异页左右各是一侧：上面是引用，下面是路径。点中的文件或文件夹留在工作树这一侧，另一侧选择分支和路径。**显示差异** 在编辑器里打开。
+
+<p align="center">
+  <img src="media/screenshots/plus-diff.png" alt="差异页：左侧 main，右侧工作树，下面是有差异的文件" width="460">
+</p>
+
+编辑器里右键，打开 **GitCharm Plus**。资源管理器里是同一个子菜单：显示历史记录、比较目录或文件、打开合并编辑器、打开 Git 注解。
+
+<p align="center">
+  <img src="media/screenshots/plus-editor-menu.png" alt="编辑器右键菜单里的 GitCharm Plus 子菜单" width="680">
+</p>
+
 ## 这是一个 fork
 
 GitCharm Plus 从 [RioNoir/GitCharm](https://github.com/RioNoir/GitCharm) fork 而来，仓库单独维护，也单独发布。市场上的 `RioNoir.gitcharm` 和 `liugui.git-charm` 是另外两个也叫 GitCharm 的扩展。本扩展的标识是 **GitCharm Plus**（`nifan950624.gitcharm-plus`）。

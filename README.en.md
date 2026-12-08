@@ -32,6 +32,48 @@ GitCharm Plus brings the Git workflow from JetBrains IDEs into VS Code: a Commit
 | Annotate | Git annotations: inline blame and end-of-line ghost text, linked to the log |
 | Interactive rebase | Interactive rebase editor: pick, reword, edit, squash, fixup, drop, and drag to reorder |
 
+## The interface
+
+**GitCharm Plus** in the activity bar is for committing. **GitCharm Plus Log** at the bottom is for history. Each screenshot shows one piece of the interface. The UI in the pictures is Simplified Chinese.
+
+### Log
+
+Branches and tags are on the left, commits on the right. The filter bar stays open. The current branch shows how far it is ahead and behind.
+
+<p align="center">
+  <img src="media/screenshots/plus-log.png" alt="Log: branches and tags on the left, commits on the right, filter bar left open" width="920">
+</p>
+
+### Branch menu
+
+Right-click a branch on the left to check it out, create a branch from it, show its diff with the working tree, compare directories, merge, rebase, pull, push, rename it, or copy its name.
+
+<p align="center">
+  <img src="media/screenshots/plus-branch-menu.png" alt="Branch context menu" width="360">
+</p>
+
+### Commit menu
+
+Right-click a commit on the right to copy the revision, open the full detail, compare it, create a branch, manage tags, check it out, create a patch, cherry-pick it, reset the current branch to it, or start an interactive rebase from it.
+
+<p align="center">
+  <img src="media/screenshots/plus-commit-menu.png" alt="Commit context menu" width="380">
+</p>
+
+### Compare a directory or file
+
+Each side of the Diff page is a ref plus a path. The file or folder you clicked stays on the working tree; the other side is a branch and a path. **Show Diff** opens the result in the editor.
+
+<p align="center">
+  <img src="media/screenshots/plus-diff.png" alt="Diff page: main on the left, the working tree on the right, changed files below" width="460">
+</p>
+
+In the editor, right-click and open **GitCharm Plus**. The Explorer uses the same submenu: Show History, Compare Directory or File, Open Merge Editor, and Open Git Annotations.
+
+<p align="center">
+  <img src="media/screenshots/plus-editor-menu.png" alt="GitCharm Plus submenu on the editor context menu" width="680">
+</p>
+
 ## This is a fork
 
 GitCharm Plus is a fork of [RioNoir/GitCharm](https://github.com/RioNoir/GitCharm), maintained and published on its own. `RioNoir.gitcharm` and `liugui.git-charm` are two other extensions that are also named GitCharm. This extension is **GitCharm Plus** (`nifan950624.gitcharm-plus`).
