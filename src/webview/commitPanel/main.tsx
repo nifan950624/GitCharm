@@ -373,7 +373,7 @@ function App() {
   // The in-flight commit, so its message is only cleared once the commit succeeded.
   const pendingCommitRef = useRef<{ requestId: string; repoIds: string[] } | null>(null);
   /** The draft replaced when Amend is turned on, restored when it is turned off. */
-  const amendDraftRef = useRef<{ requestId: string; draft: string } | null>(null);
+  const amendDraftRef = useRef<{ requestId: string; repoId: string; draft: string; filledMessage?: string } | null>(null);
   /** Files changed by HEAD, shown in the commit list while Amend is on. */
   const [amendFiles, setAmendFiles] = useState<Record<string, AmendFile[]>>({});
   const amendFilesReqRef = useRef<Record<string, string>>({});
@@ -622,13 +622,19 @@ function App() {
             // rejecting hook or missing identity in one repo of a multi-repo commit
             // must not cost the user what they typed for the repos that did succeed.
             const clearAmendFor = (ids: string[]) => {
-              ids.forEach(id => store.clearAmend(id));
+              ids.forEach(id => {
+                store.clearAmend(id);
+                delete amendFilesReqRef.current[id];
+              });
               setAmendFiles(prev => {
                 if (!ids.some(id => id in prev)) return prev;
                 const next = { ...prev };
                 for (const id of ids) delete next[id];
                 return next;
               });
+              if (amendDraftRef.current && ids.includes(amendDraftRef.current.repoId)) {
+                amendDraftRef.current = null;
+              }
             };
             if (msg.ok) {
               if (!keepCommitMessageRef.current) store.setCommitMessage('');
@@ -647,8 +653,14 @@ function App() {
           break;
         case 'COMMIT_LAST_COMMIT_MESSAGE_RESULT': {
           const pending = amendDraftRef.current;
-          // Skip the fill once the user has edited the box while the message was loading.
-          if (pending?.requestId === msg.requestId && msg.message && useCommitStore.getState().commitMessage === pending.draft) {
+          // Skip the fill once amend was turned off or the user edited the box while loading.
+          if (
+            pending?.requestId === msg.requestId &&
+            (useCommitStore.getState().amendFlags[pending.repoId] ?? false) &&
+            msg.message &&
+            useCommitStore.getState().commitMessage === pending.draft
+          ) {
+            pending.filledMessage = msg.message;
             store.setCommitMessage(msg.message);
           }
           break;
@@ -1123,6 +1135,59 @@ function App() {
     if (real.length === 0) return;
     send({ type: 'COMMIT_UNSTAGE_FILES', requestId: generateId(), repoId, paths: real });
   };
+  const getSelectedFilesForForm = (repoId: string, flags: Record<string, boolean> = store.amendFlags): string[] => {
+    const selected = store.getSelectedFilesForRepo(repoId);
+    if (!(flags[repoId] ?? false)) return selected;
+    const repo = realRepos.find(r => r.repoId === repoId);
+    const hasReal = !!repo && (repo.stagedFiles.length > 0 || repo.unstagedFiles.length > 0);
+    if (hasReal && selected.length === 0) return selected;
+    const extra = (amendFiles[repoId] ?? []).filter(f => fileIsAmendOnly(repoId, f.path)).map(f => f.path);
+    if (extra.length === 0) return selected;
+    return [...new Set([...selected, ...extra])];
+  };
+  // Mirror UnifiedCommitForm's amendTarget rule: amend only applies to the single active
+  // target repo (or the lone visible repo). When selection moves away (e.g. unchecking a repo
+  // or selecting multiple repos), auto-clear stale amend state so Previous commit sections
+  // and auto-filled commit messages do not remain stuck after the Amend checkbox hides.
+  const formCommitTargets = changesRepos.filter(r => (
+    store.changesViewMode === 'vscode'
+      ? (vscodeSelectedRepos.has(r.repoId) ? r.stagedFiles.length : 0)
+      : getSelectedFilesForForm(r.repoId).length
+  ) > 0);
+  const activeAmendRepoId = formCommitTargets.length === 1
+    ? formCommitTargets[0].repoId
+    : formCommitTargets.length === 0 && changesRepos.length === 1
+      ? changesRepos[0].repoId
+      : null;
+  const effectiveAmendFlags: Record<string, boolean> = activeAmendRepoId && store.amendFlags[activeAmendRepoId]
+    ? { [activeAmendRepoId]: true }
+    : {};
+  const staleAmendKey = Object.keys(store.amendFlags)
+    .filter(id => store.amendFlags[id] && id !== activeAmendRepoId)
+    .join('\n');
+  useEffect(() => {
+    if (!staleAmendKey) return;
+    const ids = staleAmendKey.split('\n');
+    const fresh = useCommitStore.getState();
+    for (const id of ids) {
+      fresh.clearAmend(id);
+      delete amendFilesReqRef.current[id];
+    }
+    setAmendFiles(prev => {
+      if (!ids.some(id => id in prev)) return prev;
+      const next = { ...prev };
+      for (const id of ids) delete next[id];
+      return next;
+    });
+    const pending = amendDraftRef.current;
+    if (pending && ids.includes(pending.repoId)) {
+      if (pending.filledMessage === undefined || fresh.commitMessage === pending.filledMessage) {
+        fresh.setCommitMessage(pending.draft);
+      }
+      amendDraftRef.current = null;
+    }
+  }, [staleAmendKey]);
+
   const metaMap = new Map(store.repoMetas.map(m => [m.id, m]));
   const amendGroups = changesRepos.map(r => {
     const meta = metaMap.get(r.repoId);
@@ -1130,7 +1195,7 @@ function App() {
       repoId: r.repoId,
       repoName: meta?.name ?? r.repoId.split('/').pop() ?? r.repoId,
       repoColor: meta?.color ?? '#4ec9b0',
-      files: amendOnlyFilesFor(r, amendFiles, store.amendFlags),
+      files: amendOnlyFilesFor(r, amendFiles, effectiveAmendFlags),
     };
   }).filter(g => g.files.length > 0);
   const multiRepo = repos.length >= 1;
@@ -2092,7 +2157,7 @@ function App() {
                       ctxFile={ctxFile}
                       onMultiSelect={handleMultiSelect}
                       multiSelectedFiles={multiSelectedFiles}
-                      amendFiles={amendOnlyFilesFor(repoStatus, amendFiles, store.amendFlags)}
+                      amendFiles={amendOnlyFilesFor(repoStatus, amendFiles, effectiveAmendFlags)}
                     />
                   </React.Fragment>
                 );
@@ -2137,7 +2202,7 @@ function App() {
             message={store.commitMessage}
             repoStatuses={changesRepos}
             repoMetas={store.repoMetas}
-            amendFlags={store.amendFlags}
+            amendFlags={effectiveAmendFlags}
             loading={store.loading}
             changesViewMode={store.changesViewMode}
             defaultCommitAction={store.defaultCommitAction}
@@ -2148,16 +2213,7 @@ function App() {
             insertRequest={commitInsert}
             onInsertHandled={() => setCommitInsert(null)}
             vscodeSelectedRepos={store.changesViewMode === 'vscode' ? vscodeSelectedRepos : undefined}
-            getSelectedFilesForRepo={repoId => {
-              const selected = store.getSelectedFilesForRepo(repoId);
-              if (!(store.amendFlags[repoId] ?? false)) return selected;
-              const repo = realRepos.find(r => r.repoId === repoId);
-              const hasReal = !!repo && (repo.stagedFiles.length > 0 || repo.unstagedFiles.length > 0);
-              if (hasReal && selected.length === 0) return selected;
-              const extra = (amendFiles[repoId] ?? []).filter(f => fileIsAmendOnly(repoId, f.path)).map(f => f.path);
-              if (extra.length === 0) return selected;
-              return [...new Set([...selected, ...extra])];
-            }}
+            getSelectedFilesForRepo={repoId => getSelectedFilesForForm(repoId, effectiveAmendFlags)}
             onDeselectRepo={repoId => {
               if (store.changesViewMode === 'vscode') {
                 toggleVscodeRepoSelection(repoId);
@@ -2172,16 +2228,17 @@ function App() {
             runHooks={runGitHooks}
             onRunHooksChange={setRunGitHooks}
             onAmendToggle={repoId => {
-              const turningOn = !(store.amendFlags[repoId] ?? false);
-              store.setAmend(repoId, turningOn);
+              const turningOn = !(effectiveAmendFlags[repoId] ?? false);
               if (turningOn) {
+                store.setAmend(repoId, true);
                 const requestId = generateId();
-                amendDraftRef.current = { requestId, draft: store.commitMessage };
+                amendDraftRef.current = { requestId, repoId, draft: store.commitMessage };
                 send({ type: 'COMMIT_GET_LAST_COMMIT_MESSAGE', requestId, repoId } satisfies CommitToHostMsg);
                 const filesRequestId = generateId();
                 amendFilesReqRef.current[repoId] = filesRequestId;
                 send({ type: 'COMMIT_GET_AMEND_FILES', requestId: filesRequestId, repoId } satisfies CommitToHostMsg);
               } else {
+                store.clearAmend(repoId);
                 delete amendFilesReqRef.current[repoId];
                 setAmendFiles(prev => {
                   if (!(repoId in prev)) return prev;
@@ -2189,7 +2246,7 @@ function App() {
                   delete next[repoId];
                   return next;
                 });
-                if (amendDraftRef.current) {
+                if (amendDraftRef.current?.repoId === repoId) {
                   store.setCommitMessage(amendDraftRef.current.draft);
                   amendDraftRef.current = null;
                 }
