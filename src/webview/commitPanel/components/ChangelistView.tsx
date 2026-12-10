@@ -5,6 +5,7 @@ import type { ViewMode } from '../store/commitStore';
 import type { IconThemeData } from '../../../host/types/messages';
 import { ChangelistGroup, UnchangedReposGroup } from './ChangelistGroup';
 import { SingleRepoHeader } from './ProjectGroup';
+import { AmendPartition, type AmendGroup } from './AmendPartition';
 
 interface Props {
   /**
@@ -39,6 +40,8 @@ interface Props {
   ctxFile?: { repoId: string; path: string } | null;
   onMultiSelect?: (file: FileStatus) => void;
   multiSelectedFiles?: FileStatus[];
+  /** Files already in the commit being amended, listed above the changelists. */
+  amendGroups?: AmendGroup[];
 }
 
 export function ChangelistView({
@@ -48,7 +51,7 @@ export function ChangelistView({
   isFileSelected, isCollapsed, toggleCollapsed, hasExpandedDirs, setDirsCollapsed,
   onToggleFile, onSetFiles, onSelectFile, onContextMenu, onFolderContextMenu,
   onOpenFile, onRollback, onResolveMerge, onHeaderContextMenu, onRepoContextMenu, onOpenChanges, onBranchClick, iconTheme, activeFolderPath, ctxFile,
-  onMultiSelect, multiSelectedFiles,
+  onMultiSelect, multiSelectedFiles, amendGroups = [],
 }: Props) {
   // Build a lookup: repoId+path → changelist id
   const fileToChangelist = new Map<string, string>();
@@ -63,7 +66,8 @@ export function ChangelistView({
   const multiRepo = repos.length >= 1;
   // With several repos, those without changes go to their own "Unchanged" section at the
   // bottom instead of each showing an empty group in "Changes".
-  const isUnchanged = (r: RepoStatus) => r.stagedFiles.length === 0 && r.unstagedFiles.length === 0;
+  const amendRepoIds = new Set(amendGroups.filter(g => g.files.length > 0).map(g => g.repoId));
+  const isUnchanged = (r: RepoStatus) => r.stagedFiles.length === 0 && r.unstagedFiles.length === 0 && !amendRepoIds.has(r.repoId);
   const unchangedRepos = singleRepo ? [] : repos.filter(isUnchanged);
 
   // For each changelist, compute which files (from the live git status) belong to it
@@ -119,7 +123,9 @@ export function ChangelistView({
     })
     .map(cl => cl.id);
   // The "Unchanged" section, when shown, is what comes last.
-  const lastVisibleChangelistId = unchangedRepos.length > 0 ? undefined : visibleChangelistIds[visibleChangelistIds.length - 1];
+  const lastVisibleChangelistId = unchangedRepos.length > 0 || amendGroups.some(g => g.files.length > 0)
+    ? undefined
+    : visibleChangelistIds[visibleChangelistIds.length - 1];
 
   return (
     <div
@@ -182,7 +188,7 @@ export function ChangelistView({
 
         const allRepoGroups = !singleRepo && cl.id === CHANGELIST_DEFAULT_ID
           ? repos
-              .filter(r => !isUnchanged(r))
+              .filter(r => r.stagedFiles.length > 0 || r.unstagedFiles.length > 0)
               .filter(r => !reposInOtherChangelists.has(r.repoId) || (clMap.get(r.repoId)?.length ?? 0) > 0)
               .map(r => buildGroup(r.repoId, clMap.get(r.repoId) ?? []))
           : repoGroups;
@@ -225,6 +231,28 @@ export function ChangelistView({
           />
         );
       })}
+      <AmendPartition
+        groups={amendGroups}
+        showRepoName={!singleRepo}
+        viewMode={viewMode}
+        selectedFile={selectedFile}
+        ctxFile={ctxFile}
+        iconTheme={iconTheme}
+        isFileSelected={isFileSelected}
+        isCollapsed={isCollapsed}
+        toggleCollapsed={toggleCollapsed}
+        onToggleFile={onToggleFile}
+        onSetFiles={onSetFiles}
+        onSelectFile={onSelectFile}
+        onContextMenu={onContextMenu}
+        onFolderContextMenu={onFolderContextMenu}
+        onOpenFile={onOpenFile}
+        onRollback={onRollback}
+        onResolveMerge={onResolveMerge}
+        activeFolderPath={activeFolderPath}
+        onMultiSelect={onMultiSelect}
+        multiSelectedFiles={multiSelectedFiles}
+      />
       {unchangedRepos.length > 0 && (
         <UnchangedReposGroup
           repoGroups={unchangedRepos.map(r => {

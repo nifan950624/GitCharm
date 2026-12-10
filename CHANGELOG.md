@@ -2,6 +2,14 @@
 
 All notable changes to GitCharm are documented in this file.
 
+## v0.10.6
+
+### ✨ New Features
+- When amending, files already in that commit are listed under **Previous commit**, below the current changes, and the whole block is faded. They stay in the commit and are not mixed into the files you check. A file you change again stays with the current changes
+
+### 🔧 Other
+- The README shows each GitCharm Plus surface on its own: the log, the branch menu, the commit menu, the diff tab, and the editor menu
+
 ## v0.10.5
 
 ### 🔧 Other

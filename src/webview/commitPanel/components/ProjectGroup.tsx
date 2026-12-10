@@ -3,6 +3,7 @@ import type { FileStatus, RepoStatus } from '../../shared/types';
 import type { ViewMode } from '../store/commitStore';
 import type { IconThemeData } from '../../../host/types/messages';
 import { FileTree } from './FileTree';
+import { PartitionHeader, previousCommitStyle } from './AmendPartition';
 import { Codicon } from '../../shared/Codicon';
 import { OpenChangesBtn } from '../../shared/OpenChangesBtn';
 import { InlineIconBtn } from '../../shared/InlineIconBtn';
@@ -44,6 +45,8 @@ interface Props {
   ctxFile?: { repoId: string; path: string } | null;
   onMultiSelect?: (file: FileStatus) => void;
   multiSelectedFiles?: FileStatus[];
+  /** Files from the commit being amended, shown apart from the working tree. */
+  amendFiles?: FileStatus[];
 }
 
 export function ProjectGroup({
@@ -53,7 +56,7 @@ export function ProjectGroup({
   isFileSelected, isCollapsed, toggleCollapsed, hasExpandedDirs, setDirsCollapsed,
   onToggleFile, onSetFiles, onSelectFile, onContextMenu, onFolderContextMenu, onOpenFile, onRollback, onResolveMerge,
   onRepoContextMenu, onOpenAllChanges, iconTheme, activeFolderPath, ctxFile,
-  onMultiSelect, multiSelectedFiles,
+  onMultiSelect, multiSelectedFiles, amendFiles = [],
 }: Props) {
   const repoId = repoStatus.repoId;
   const collapsed = isCollapsed(repoId);
@@ -68,7 +71,16 @@ export function ProjectGroup({
     const parts = f.path.split('/');
     for (let i = 1; i < parts.length; i++) dirKeys.push(`${repoId}:${parts.slice(0, i).join('/')}`);
   }
+  for (const f of amendFiles) {
+    const parts = f.path.split('/');
+    for (let i = 1; i < parts.length; i++) dirKeys.push(`amend:${repoId}:${parts.slice(0, i).join('/')}`);
+  }
   const expanded = viewMode === 'tree' && hasExpandedDirs(dirKeys);
+  const previousKey = `amend-part:${repoId}`;
+  const currentKey = `current-part:${repoId}`;
+  const previousCollapsed = isCollapsed(previousKey);
+  const currentCollapsed = isCollapsed(currentKey);
+  const split = amendFiles.length > 0;
 
   const totalFiles = allFiles.length;
   const selectedCount = allFiles.filter(f => isFileSelected(repoId, f.path)).length;
@@ -136,30 +148,79 @@ export function ProjectGroup({
       {!collapsed && (
         <div style={{ ...styles.body, ...(!isLast ? { borderBottom: '1px solid var(--vscode-panel-border)' } : {}) }}>
           {allFiles.length > 0 ? (
-            <FileTree
-              repoId={repoId}
-              files={allFiles}
-              iconTheme={iconTheme}
-              selectedFile={selectedFile}
-              onSelect={onSelectFile}
-              onToggleFile={onToggleFile}
-              onSetFiles={onSetFiles}
-              isFileSelected={isFileSelected}
-              isCollapsed={isCollapsed}
-              toggleCollapsed={toggleCollapsed}
-              onContextMenu={onContextMenu}
-              onFolderContextMenu={onFolderContextMenu}
-              onOpenFile={onOpenFile}
-              onRollback={onRollback}
-              onResolveMerge={onResolveMerge}
-              viewMode={viewMode}
-              activeFolderPath={activeFolderPath}
-              ctxFile={ctxFile}
-              onMultiSelect={onMultiSelect}
-              multiSelectedFiles={multiSelectedFiles}
-            />
-          ) : (
+            <>
+              {split && (
+                <PartitionHeader
+                  title={l10n.t('Current changes')}
+                  count={allFiles.length}
+                  collapsed={currentCollapsed}
+                  onToggle={() => toggleCollapsed(currentKey)}
+                />
+              )}
+              {(!split || !currentCollapsed) && (
+                <FileTree
+                  repoId={repoId}
+                  files={allFiles}
+                  iconTheme={iconTheme}
+                  selectedFile={selectedFile}
+                  onSelect={onSelectFile}
+                  onToggleFile={onToggleFile}
+                  onSetFiles={onSetFiles}
+                  isFileSelected={isFileSelected}
+                  isCollapsed={isCollapsed}
+                  toggleCollapsed={toggleCollapsed}
+                  onContextMenu={onContextMenu}
+                  onFolderContextMenu={onFolderContextMenu}
+                  onOpenFile={onOpenFile}
+                  onRollback={onRollback}
+                  onResolveMerge={onResolveMerge}
+                  viewMode={viewMode}
+                  activeFolderPath={activeFolderPath}
+                  ctxFile={ctxFile}
+                  onMultiSelect={onMultiSelect}
+                  multiSelectedFiles={multiSelectedFiles}
+                />
+              )}
+            </>
+          ) : !split ? (
             <div style={styles.noChanges}>{l10n.t('No changes')}</div>
+          ) : null}
+          {split && (
+            <div style={previousCommitStyle}>
+              <PartitionHeader
+                title={l10n.t('Previous commit')}
+                count={amendFiles.length}
+                collapsed={previousCollapsed}
+                onToggle={() => toggleCollapsed(previousKey)}
+                hint={l10n.t('Files already in the commit you are amending. They stay in it, and are not part of the selection above.')}
+              />
+              {!previousCollapsed && (
+                <FileTree
+                  repoId={repoId}
+                  files={amendFiles}
+                  iconTheme={iconTheme}
+                  selectedFile={selectedFile}
+                  onSelect={onSelectFile}
+                  onToggleFile={onToggleFile}
+                  onSetFiles={onSetFiles}
+                  isFileSelected={isFileSelected}
+                  isCollapsed={isCollapsed}
+                  toggleCollapsed={toggleCollapsed}
+                  onContextMenu={onContextMenu}
+                  onFolderContextMenu={onFolderContextMenu}
+                  onOpenFile={onOpenFile}
+                  onRollback={onRollback}
+                  onResolveMerge={onResolveMerge}
+                  viewMode={viewMode}
+                  activeFolderPath={activeFolderPath}
+                  ctxFile={ctxFile}
+                  onMultiSelect={onMultiSelect}
+                  multiSelectedFiles={multiSelectedFiles}
+                  hideSelection
+                  collapseScope="amend:"
+                />
+              )}
+            </div>
           )}
         </div>
       )}

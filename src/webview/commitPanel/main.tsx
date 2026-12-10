@@ -58,14 +58,11 @@ function isAmendOnlyPath(files: Record<string, AmendFile[]>, repos: RepoStatus[]
   return !repo.stagedFiles.some(f => f.path === filePath) && !repo.unstagedFiles.some(f => f.path === filePath);
 }
 
-function withAmendFiles(repos: RepoStatus[], amendFiles: Record<string, AmendFile[]>, flags: Record<string, boolean>): RepoStatus[] {
-  return repos.map(r => {
-    if (!(flags[r.repoId] ?? false)) return r;
-    const real = new Set([...r.stagedFiles, ...r.unstagedFiles].map(f => f.path));
-    const extra = (amendFiles[r.repoId] ?? []).filter(f => !real.has(f.path));
-    if (extra.length === 0) return r;
-    return { ...r, stagedFiles: [...r.stagedFiles, ...extra] };
-  });
+/** Files from the commit being amended that have no further working-tree change. */
+function amendOnlyFilesFor(repo: RepoStatus, files: Record<string, AmendFile[]>, flags: Record<string, boolean>): AmendFile[] {
+  if (!(flags[repo.repoId] ?? false)) return [];
+  const real = new Set([...repo.stagedFiles, ...repo.unstagedFiles].map(f => f.path));
+  return (files[repo.repoId] ?? []).filter(f => !real.has(f.path));
 }
 
 /** Caps tab badge counts at "99+" so a large number never stretches the tab bar. */
@@ -673,10 +670,9 @@ function App() {
           const repo = state.status?.repos.find(r => r.repoId === msg.repoId);
           const noFiles = !repo || (repo.stagedFiles.length === 0 && repo.unstagedFiles.length === 0);
           if (noFiles && state.isCollapsed(msg.repoId)) state.toggleCollapsed(msg.repoId);
-          const noStaged = !repo || repo.stagedFiles.length === 0;
-          if (noStaged && files.length > 0 && state.isCollapsed('vscode-section:staged')) state.toggleCollapsed('vscode-section:staged');
-          const stagedRepoKey = `vscode-repo-staged:${msg.repoId}`;
-          if (noStaged && files.length > 0 && state.isCollapsed(stagedRepoKey)) state.toggleCollapsed(stagedRepoKey);
+          if (files.length > 0 && state.isCollapsed('amend-section')) state.toggleCollapsed('amend-section');
+          const partKey = `amend-part:${msg.repoId}`;
+          if (files.length > 0 && state.isCollapsed(partKey)) state.toggleCollapsed(partKey);
           break;
         }
         case 'COMMIT_SET_MESSAGE':
@@ -1095,7 +1091,7 @@ function App() {
   const amending = (repoId: string) => store.amendFlags[repoId] ?? false;
   const changedRepos = repos.filter(r => r.stagedFiles.length > 0 || r.unstagedFiles.length > 0 || amending(r.repoId));
   const formRepos = hideReposWithoutChanges ? changedRepos : repos;
-  const changesRepos = withAmendFiles(formRepos, amendFiles, store.amendFlags);
+  const changesRepos = formRepos;
   const realRepos = store.status?.repos ?? [];
   const fileIsAmendOnly = (repoId: string, filePath: string) => isAmendOnlyPath(amendFiles, realRepos, repoId, filePath);
   const isFileSelected = (repoId: string, path: string) => fileIsAmendOnly(repoId, path) || store.isFileSelected(repoId, path);
@@ -1126,6 +1122,11 @@ function App() {
     send({ type: 'COMMIT_UNSTAGE_FILES', requestId: generateId(), repoId, paths: real });
   };
   const metaMap = new Map(store.repoMetas.map(m => [m.id, m]));
+  const amendGroups = changesRepos.map(r => ({
+    repoId: r.repoId,
+    repoName: metaMap.get(r.repoId)?.name ?? r.repoId.split('/').pop() ?? r.repoId,
+    files: amendOnlyFilesFor(r, amendFiles, store.amendFlags),
+  })).filter(g => g.files.length > 0);
   const multiRepo = repos.length >= 1;
   const changesMultiRepo = changesRepos.length >= 1;
   // A workspace with one repo gets a neutral header and no mark before the name; a
@@ -1904,6 +1905,7 @@ function App() {
                 onOpenAllChanges={rid => send({ type: 'COMMIT_OPEN_ALL_CHANGES', repoId: rid } satisfies CommitToHostMsg)}
                 onMultiSelect={handleMultiSelect}
                 multiSelectedFiles={multiSelectedFiles}
+                amendGroups={amendGroups}
               />
             ) : store.changesViewMode === 'changelists' ? (
               <ChangelistView
@@ -1951,6 +1953,7 @@ function App() {
                 ctxFile={ctxFile}
                 onMultiSelect={handleMultiSelect}
                 multiSelectedFiles={multiSelectedFiles}
+                amendGroups={amendGroups}
               />
             ) : (
               changesRepos.map((repoStatus, idx) => {
@@ -2034,6 +2037,7 @@ function App() {
                       ctxFile={ctxFile}
                       onMultiSelect={handleMultiSelect}
                       multiSelectedFiles={multiSelectedFiles}
+                      amendFiles={amendOnlyFilesFor(repoStatus, amendFiles, store.amendFlags)}
                     />
                   </React.Fragment>
                 );

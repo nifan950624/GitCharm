@@ -1687,5 +1687,8 @@
   "Save local changes to a shelf, then merge": "將本機變更儲存至擱置，然後合併",
   "Set aside and Rebase": "暫放並重定基底",
   "Uncommitted changes are set aside until the rebase finishes, then restored.": "未提交的變更會在重定基底完成前被暫放，並在結束後還原。",
-  "Git stashes are not shown here. Use Shelve to set changes aside.": "這裡不再顯示 Git 儲藏。請用擱置把變更放到一邊。"
+  "Git stashes are not shown here. Use Shelve to set changes aside.": "這裡不再顯示 Git 儲藏。請用擱置把變更放到一邊。",
+  "Previous commit": "上次提交",
+  "Files already in the commit you are amending. They stay in it, and are not part of the selection above.": "這些檔案已經在正在修訂的提交裡，會保留下來，不參與上面的勾選。",
+  "Current changes": "目前變更"
 }

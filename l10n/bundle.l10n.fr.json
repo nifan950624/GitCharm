@@ -1687,5 +1687,8 @@
   "Save local changes to a shelf, then merge": "Mettre les modifications locales dans le Shelf, puis fusionner",
   "Set aside and Rebase": "Mettre de côté et rebase",
   "Uncommitted changes are set aside until the rebase finishes, then restored.": "Les modifications non commitées sont mises de côté jusqu'à la fin du rebase, puis restaurées.",
-  "Git stashes are not shown here. Use Shelve to set changes aside.": "Les stash Git ne sont pas affichés ici. Utilisez le Shelf pour mettre les modifications de côté."
+  "Git stashes are not shown here. Use Shelve to set changes aside.": "Les stash Git ne sont pas affichés ici. Utilisez le Shelf pour mettre les modifications de côté.",
+  "Previous commit": "Commit précédent",
+  "Files already in the commit you are amending. They stay in it, and are not part of the selection above.": "Fichiers déjà présents dans le commit que vous modifiez. Ils y restent et ne font pas partie de la sélection ci-dessus.",
+  "Current changes": "Modifications en cours"
 }

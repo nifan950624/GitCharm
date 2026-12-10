@@ -6,6 +6,7 @@ import type { IconThemeData } from '../../../host/types/messages';
 import { Codicon } from '../../shared/Codicon';
 import { InlineIconBtn } from '../../shared/InlineIconBtn';
 import { SingleRepoHeader } from './ProjectGroup';
+import { AmendPartition, type AmendGroup } from './AmendPartition';
 import { unchangedSectionState } from './unchangedSection';
 import { branchColor, tagColor } from '../../shared/branchColors';
 import { GenericFileTree } from '../../shared/GenericFileTree';
@@ -49,6 +50,8 @@ interface Props {
   onOpenAllChanges?: (repoId: string) => void;
   onMultiSelect?: (file: FileStatus) => void;
   multiSelectedFiles?: FileStatus[];
+  /** Files already in the commit being amended, listed above staged and unstaged changes. */
+  amendGroups?: AmendGroup[];
 }
 
 // ── Constants ────────────────────────────────────────────────────────────
@@ -352,7 +355,7 @@ export function VscodeView({
   onStageFiles, onUnstageFiles, onStageAll, onUnstageAll,
   onRepoContextMenu, onBranchClick, onOpenStagedChanges, onOpenUnstagedChanges, iconTheme, activeFolderPath,
   selectedRepos, onToggleRepoSelection, onOpenAllChanges,
-  onMultiSelect, multiSelectedFiles,
+  onMultiSelect, multiSelectedFiles, amendGroups = [],
 }: Props) {
   const metaMap = new Map(repoMetas.map(m => [m.id, m]));
   const STAGED_COLLAPSE_KEY = 'vscode-section:staged';
@@ -382,9 +385,13 @@ export function VscodeView({
 
   // With several repos, those without changes go to their own "Unchanged" section at the
   // bottom instead of each showing an empty group in "Changes".
-  const isUnchanged = (r: RepoStatus) => r.stagedFiles.length === 0 && r.unstagedFiles.length === 0;
+  const amendRepoIds = new Set(amendGroups.filter(g => g.files.length > 0).map(g => g.repoId));
+  const isUnchanged = (r: RepoStatus) => r.stagedFiles.length === 0 && r.unstagedFiles.length === 0 && !amendRepoIds.has(r.repoId);
   const unchangedRepos = isSingleRepo ? [] : repos.filter(isUnchanged);
-  const unstagedRepos = repos.filter(r => (r.stagedFiles.length === 0 || r.unstagedFiles.length > 0) && !(unchangedRepos.length > 0 && isUnchanged(r)));
+  const unstagedRepos = repos.filter(r => {
+    if (r.stagedFiles.length === 0 && r.unstagedFiles.length === 0 && amendRepoIds.has(r.repoId)) return false;
+    return (r.stagedFiles.length === 0 || r.unstagedFiles.length > 0) && !(unchangedRepos.length > 0 && isUnchanged(r));
+  });
   const unchanged = unchangedSectionState('vscode-section:unchanged', unchangedRepos.length, isCollapsed);
   // As for "Changes" under the staged groups: a top border only when the group above is open.
   const lastUnstagedRepo = unstagedRepos[unstagedRepos.length - 1];
@@ -536,6 +543,29 @@ export function VscodeView({
           );
         });
       })()}
+
+      <AmendPartition
+        groups={amendGroups}
+        showRepoName={!isSingleRepo}
+        viewMode={viewMode}
+        selectedFile={selectedFile}
+        ctxFile={ctxFile}
+        iconTheme={iconTheme}
+        isFileSelected={() => false}
+        isCollapsed={isCollapsed}
+        toggleCollapsed={toggleCollapsed}
+        onToggleFile={() => {}}
+        onSetFiles={() => {}}
+        onSelectFile={onSelectFile}
+        onContextMenu={(e, file) => onContextMenu(e, file, false)}
+        onFolderContextMenu={(e, rid, fp, fs) => onFolderContextMenu(e, rid, fp, fs, false)}
+        onOpenFile={onOpenFile}
+        onRollback={onRollback}
+        onResolveMerge={onResolveMerge}
+        activeFolderPath={activeFolderPath}
+        onMultiSelect={onMultiSelect}
+        multiSelectedFiles={multiSelectedFiles}
+      />
 
       {/* ── Unchanged ── */}
       {unchangedRepos.length > 0 && (

@@ -32,6 +32,9 @@ interface Props {
   ctxFile?: { repoId: string; path: string } | null;
   onMultiSelect?: (file: FileStatus) => void;
   multiSelectedFiles?: FileStatus[];
+  /** Read-only list: no checkboxes, and folder keys stay separate from the working tree. */
+  hideSelection?: boolean;
+  collapseScope?: string;
 }
 
 const STATUS_COLORS: Record<GitFileStatus, string> = {
@@ -152,14 +155,14 @@ type SharedProps = Pick<Props,
   'repoId' | 'selectedFile' | 'ctxFile' | 'onSelect' | 'onToggleFile' | 'onSetFiles' |
   'isFileSelected' | 'isCollapsed' | 'toggleCollapsed' | 'onContextMenu' |
   'onFolderContextMenu' | 'onOpenFile' | 'onRollback' | 'onResolveMerge' | 'iconTheme' |
-  'activeFolderPath' | 'onMultiSelect' | 'multiSelectedFiles'
+  'activeFolderPath' | 'onMultiSelect' | 'multiSelectedFiles' | 'hideSelection' | 'collapseScope'
 > & { basePad: number };
 
 // ── Directory node ─────────────────────────────────────────────────────────
 
 function TreeDirNode({ node, depth, ...shared }: { node: TreeDir; depth: number } & SharedProps) {
-  const { repoId, isCollapsed, toggleCollapsed, isFileSelected, onSetFiles, onRollback, onFolderContextMenu, iconTheme, basePad, activeFolderPath } = shared;
-  const collapseKey = `${repoId}:${node.path}`;
+  const { repoId, isCollapsed, toggleCollapsed, isFileSelected, onSetFiles, onRollback, onFolderContextMenu, iconTheme, basePad, activeFolderPath, hideSelection, collapseScope = '' } = shared;
+  const collapseKey = `${collapseScope}${repoId}:${node.path}`;
   const open = !isCollapsed(collapseKey);
   const allFiles = collectFiles(node);
   const selectedCount = allFiles.filter(f => isFileSelected(repoId, f.path)).length;
@@ -183,19 +186,23 @@ function TreeDirNode({ node, depth, ...shared }: { node: TreeDir; depth: number 
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleCollapsed(collapseKey); } }}
       >
         <TreeGuideLines depth={depth} offset={basePad + GUIDE_ICON_CENTER} step={LEVEL_PAD} />
-        <Checkbox
-          checked={allSelected}
-          indeterminate={someSelected}
-          onChange={() => onSetFiles(repoId, allFiles.map(f => f.path), !allSelected)}
-          onClick={(e) => e.stopPropagation()}
-        />
+        {hideSelection ? <span style={styles.selectionSpacer} /> : (
+          <Checkbox
+            checked={allSelected}
+            indeterminate={someSelected}
+            onChange={() => onSetFiles(repoId, allFiles.map(f => f.path), !allSelected)}
+            onClick={(e) => e.stopPropagation()}
+          />
+        )}
         <div style={styles.treeDirInner} onClick={() => toggleCollapsed(collapseKey)}>
           <Codicon name={open ? 'chevron-down' : 'chevron-right'} style={styles.folderChevron} />
           <FileIcon name={node.name} isFolder isOpen={open} theme={iconTheme} size={ICON_SIZE} />
           <span style={styles.folderName}>{node.name}</span>
         </div>
         <div style={styles.rowActions}>
-          <InlineIconBtn icon="discard" title={l10n.t('Rollback all files in folder')} visible={hovered} onClick={(e) => { e.stopPropagation(); onRollback(allFiles); }} />
+          {!hideSelection && (
+            <InlineIconBtn icon="discard" title={l10n.t('Rollback all files in folder')} visible={hovered} onClick={(e) => { e.stopPropagation(); onRollback(allFiles); }} />
+          )}
           <span style={styles.dirCount}>{allFiles.length}</span>
         </div>
       </div>
@@ -211,7 +218,7 @@ function TreeDirNode({ node, depth, ...shared }: { node: TreeDir; depth: number 
 // ── Single file row ────────────────────────────────────────────────────────
 
 function FileRow({ file, depth = 0, ...shared }: { file: FileStatus; depth?: number } & SharedProps) {
-  const { repoId, selectedFile, ctxFile, onSelect, onToggleFile, isFileSelected, onContextMenu, onOpenFile, onRollback, onResolveMerge, iconTheme, basePad, onMultiSelect, multiSelectedFiles } = shared;
+  const { repoId, selectedFile, ctxFile, onSelect, onToggleFile, isFileSelected, onContextMenu, onOpenFile, onRollback, onResolveMerge, iconTheme, basePad, onMultiSelect, multiSelectedFiles, hideSelection } = shared;
   const isSelected = selectedFile?.repoId === file.repoId && selectedFile.path === file.path;
   const isCtxActive = !isSelected && ctxFile?.repoId === file.repoId && ctxFile.path === file.path;
   const isMultiSelected = multiSelectedFiles?.some(f => f.repoId === file.repoId && f.path === file.path) ?? false;
@@ -245,16 +252,18 @@ function FileRow({ file, depth = 0, ...shared }: { file: FileStatus; depth?: num
       onBlur={() => setFocused(false)}
       onKeyDown={isSubmodule ? undefined : (e) => {
         if (e.key === 'Enter') { e.preventDefault(); onSelect(file); }
-        else if (e.key === ' ') { e.preventDefault(); onToggleFile(repoId, file.path); }
+        else if (e.key === ' ' && !hideSelection) { e.preventDefault(); onToggleFile(repoId, file.path); }
       }}
       title={file.path}
     >
       <TreeGuideLines depth={depth} offset={basePad + GUIDE_ICON_CENTER} step={LEVEL_PAD} />
-      <Checkbox
-        checked={checked}
-        onChange={() => onToggleFile(repoId, file.path)}
-        onClick={(e) => e.stopPropagation()}
-      />
+      {hideSelection ? <span style={styles.selectionSpacer} /> : (
+        <Checkbox
+          checked={checked}
+          onChange={() => onToggleFile(repoId, file.path)}
+          onClick={(e) => e.stopPropagation()}
+        />
+      )}
       <FileIcon name={fileName} theme={iconTheme} size={ICON_SIZE} />
       <div style={styles.fileNameGroup}>
         <span style={styles.fileName(color)}>{fileName}</span>
@@ -278,12 +287,12 @@ function FileRow({ file, depth = 0, ...shared }: { file: FileStatus; depth?: num
 
 // ── Public component ───────────────────────────────────────────────────────
 
-export function FileTree({ repoId, files, iconTheme, selectedFile, ctxFile, onSelect, onToggleFile, onSetFiles, isFileSelected, isCollapsed, toggleCollapsed, onContextMenu, onFolderContextMenu, onOpenFile, onRollback, onResolveMerge, viewMode, basePad = DEFAULT_BASE_PAD, activeFolderPath, onMultiSelect, multiSelectedFiles }: Props) {
+export function FileTree({ repoId, files, iconTheme, selectedFile, ctxFile, onSelect, onToggleFile, onSetFiles, isFileSelected, isCollapsed, toggleCollapsed, onContextMenu, onFolderContextMenu, onOpenFile, onRollback, onResolveMerge, viewMode, basePad = DEFAULT_BASE_PAD, activeFolderPath, onMultiSelect, multiSelectedFiles, hideSelection, collapseScope }: Props) {
   useTreeGuideHoverStyle();
   const changeSortMode = useCommitStore(s => s.viewAndSort.changeSortMode);
   if (files.length === 0) return null;
 
-  const shared: SharedProps = { repoId, iconTheme, selectedFile, ctxFile, onSelect, onToggleFile, onSetFiles, isFileSelected, isCollapsed, toggleCollapsed, onContextMenu, onFolderContextMenu, onOpenFile, onRollback, onResolveMerge, basePad, activeFolderPath, onMultiSelect, multiSelectedFiles };
+  const shared: SharedProps = { repoId, iconTheme, selectedFile, ctxFile, onSelect, onToggleFile, onSetFiles, isFileSelected, isCollapsed, toggleCollapsed, onContextMenu, onFolderContextMenu, onOpenFile, onRollback, onResolveMerge, basePad, activeFolderPath, onMultiSelect, multiSelectedFiles, hideSelection, collapseScope };
 
   if (viewMode === 'tree') {
     const nodes = buildTree(files);
@@ -312,6 +321,7 @@ export function FileTree({ repoId, files, iconTheme, selectedFile, ctxFile, onSe
 const styles = {
   container: { display: 'flex', flexDirection: 'column' as const },
   checkbox: { flexShrink: 0, margin: 0, accentColor: 'var(--vscode-button-background)' } as React.CSSProperties,
+  selectionSpacer: { width: '13px', flexShrink: 0 } as React.CSSProperties,
   row: (selected: boolean, ctxActive = false, hovered = false): React.CSSProperties => ({
     display: 'flex',
     alignItems: 'center',
