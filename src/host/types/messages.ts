@@ -222,7 +222,7 @@ export type CommitToHostMsg =
   | { type: 'COMMIT_DO_COMMIT_PUSH'; requestId: string; repoId: string; message: string; amend: boolean; runHooks?: boolean }
   /** `openPullRequest` (with `andPush`, one repo): the New Pull Request form opens on the pushed branch. `runHooks` false skips Git hooks. */
   | { type: 'COMMIT_DO_COMMIT_MULTI'; requestId: string; repos: Array<{ repoId: string; message: string; amend: boolean; filesToStage: string[]; filesToUnstage: string[] }>; andPush: boolean; openPullRequest?: boolean; runHooks?: boolean }
-  | { type: 'COMMIT_REBASE_ACTION'; requestId: string; repoId: string; action: 'continue' | 'skip' | 'abort' }
+  | { type: 'COMMIT_REBASE_ACTION'; requestId: string; repoId: string; action: 'continue' | 'skip' | 'abort'; autoStageResolved?: boolean }
   | { type: 'COMMIT_PULL_ALL' }
   // rebase: omitted, the user picks merge or rebase, as in the branch menu's Pull…
   | { type: 'COMMIT_PULL_REPO'; requestId: string; repoId: string; rebase?: boolean }

@@ -27,6 +27,8 @@ interface Props {
   onOpenFile: (file: FileStatus) => void;
   onRollback: (files: FileStatus[]) => void;
   onResolveMerge: (file: FileStatus) => void;
+  /** Optional stage action rendered as `Mark as Resolved` on conflicted rows. */
+  onStageFile?: (file: FileStatus) => void;
   viewMode: ViewMode;
   basePad?: number;
   activeFolderPath?: string | null;
@@ -139,7 +141,7 @@ const GUIDE_ICON_CENTER = 6;
 type SharedProps = Pick<Props,
   'repoId' | 'selectedFile' | 'ctxFile' | 'onSelect' | 'onToggleFile' | 'onSetFiles' |
   'isFileSelected' | 'isCollapsed' | 'toggleCollapsed' | 'onContextMenu' |
-  'onFolderContextMenu' | 'onOpenFile' | 'onRollback' | 'onResolveMerge' | 'iconTheme' |
+  'onFolderContextMenu' | 'onOpenFile' | 'onRollback' | 'onResolveMerge' | 'onStageFile' | 'iconTheme' |
   'activeFolderPath' | 'onMultiSelect' | 'multiSelectedFiles' | 'hideSelection' | 'collapseScope'
 > & { basePad: number };
 
@@ -203,7 +205,7 @@ function TreeDirNode({ node, depth, ...shared }: { node: TreeDir; depth: number 
 // ── Single file row ────────────────────────────────────────────────────────
 
 function FileRow({ file, depth = 0, ...shared }: { file: FileStatus; depth?: number } & SharedProps) {
-  const { repoId, selectedFile, ctxFile, onSelect, onToggleFile, isFileSelected, onContextMenu, onOpenFile, onRollback, onResolveMerge, iconTheme, basePad, onMultiSelect, multiSelectedFiles, hideSelection } = shared;
+  const { repoId, selectedFile, ctxFile, onSelect, onToggleFile, isFileSelected, onContextMenu, onOpenFile, onRollback, onResolveMerge, onStageFile, iconTheme, basePad, onMultiSelect, multiSelectedFiles, hideSelection } = shared;
   const isSelected = selectedFile?.repoId === file.repoId && selectedFile.path === file.path;
   const isCtxActive = !isSelected && ctxFile?.repoId === file.repoId && ctxFile.path === file.path;
   const isMultiSelected = multiSelectedFiles?.some(f => f.repoId === file.repoId && f.path === file.path) ?? false;
@@ -259,6 +261,9 @@ function FileRow({ file, depth = 0, ...shared }: { file: FileStatus; depth?: num
           {file.status === 'conflicted' && (
             <InlineIconBtn icon="git-merge" title={l10n.t('Resolve Conflicts')} visible={hovered} onClick={(e) => { e.stopPropagation(); onResolveMerge(file); }} />
           )}
+          {file.status === 'conflicted' && onStageFile && (
+            <InlineIconBtn icon="check" title={l10n.t('Mark as Resolved')} visible={hovered} onClick={(e) => { e.stopPropagation(); onStageFile(file); }} />
+          )}
           <InlineIconBtn icon="go-to-file" title={l10n.t('Open file')} visible={hovered} onClick={(e) => { e.stopPropagation(); onOpenFile(file); }} />
           {!file.amendOnly && (
             <InlineIconBtn icon="discard" title={l10n.t('Rollback')} visible={hovered} onClick={(e) => { e.stopPropagation(); onRollback([file]); }} />
@@ -272,12 +277,12 @@ function FileRow({ file, depth = 0, ...shared }: { file: FileStatus; depth?: num
 
 // ── Public component ───────────────────────────────────────────────────────
 
-export function FileTree({ repoId, files, iconTheme, selectedFile, ctxFile, onSelect, onToggleFile, onSetFiles, isFileSelected, isCollapsed, toggleCollapsed, onContextMenu, onFolderContextMenu, onOpenFile, onRollback, onResolveMerge, viewMode, basePad = DEFAULT_BASE_PAD, activeFolderPath, onMultiSelect, multiSelectedFiles, hideSelection, collapseScope }: Props) {
+export function FileTree({ repoId, files, iconTheme, selectedFile, ctxFile, onSelect, onToggleFile, onSetFiles, isFileSelected, isCollapsed, toggleCollapsed, onContextMenu, onFolderContextMenu, onOpenFile, onRollback, onResolveMerge, onStageFile, viewMode, basePad = DEFAULT_BASE_PAD, activeFolderPath, onMultiSelect, multiSelectedFiles, hideSelection, collapseScope }: Props) {
   useTreeGuideHoverStyle();
   const changeSortMode = useCommitStore(s => s.viewAndSort.changeSortMode);
   if (files.length === 0) return null;
 
-  const shared: SharedProps = { repoId, iconTheme, selectedFile, ctxFile, onSelect, onToggleFile, onSetFiles, isFileSelected, isCollapsed, toggleCollapsed, onContextMenu, onFolderContextMenu, onOpenFile, onRollback, onResolveMerge, basePad, activeFolderPath, onMultiSelect, multiSelectedFiles, hideSelection, collapseScope };
+  const shared: SharedProps = { repoId, iconTheme, selectedFile, ctxFile, onSelect, onToggleFile, onSetFiles, isFileSelected, isCollapsed, toggleCollapsed, onContextMenu, onFolderContextMenu, onOpenFile, onRollback, onResolveMerge, onStageFile, basePad, activeFolderPath, onMultiSelect, multiSelectedFiles, hideSelection, collapseScope };
 
   if (viewMode === 'tree') {
     const nodes = buildTree(files);

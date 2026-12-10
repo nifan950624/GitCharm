@@ -8,6 +8,7 @@ import { CountBadge, EmptyChangesNotice, RepoHeaderRow, SectionHeaderBar, Single
 import { FileGroupContextSlot } from './FileGroupActionSlot';
 import { collectDirKeys, statusColor, statusLetter } from './fileStatusMeta';
 import { AmendPartition, type AmendGroup } from './AmendPartition';
+import { CONFLICTS_SECTION_COLLAPSE_KEY, ConflictsPartition, type ConflictGroup } from './ConflictsPartition';
 import { EXCLUDED_SECTION_COLLAPSE_KEY, ExcludedPartition, type ExcludedGroup } from './ExcludedPartition';
 import { unchangedSectionState } from './unchangedSection';
 import { GenericFileTree } from '../../shared/GenericFileTree';
@@ -300,26 +301,31 @@ export function VscodeView({
   const stagedCollapsed   = isCollapsed(STAGED_COLLAPSE_KEY);
   const unstagedCollapsed = isCollapsed(UNSTAGED_COLLAPSE_KEY);
 
+  const conflictGroups: ConflictGroup[] = [];
   const normalUnstagedByRepo = new Map<string, FileStatus[]>();
   const excludedGroups: ExcludedGroup[] = [];
   for (const r of repos) {
+    const meta = metaMap.get(r.repoId);
+    const repoName = meta?.name ?? r.repoId.split('/').pop() ?? r.repoId;
+    const repoColor = meta?.color ?? '#4ec9b0';
+    const conflicts: FileStatus[] = [];
     const normal: FileStatus[] = [];
     const excluded: FileStatus[] = [];
     for (const f of r.unstagedFiles) {
-      if (f.searchExcluded) excluded.push(f);
+      if (f.status === 'conflicted') conflicts.push(f);
+      else if (f.searchExcluded) excluded.push(f);
       else normal.push(f);
+    }
+    if (conflicts.length > 0) {
+      conflictGroups.push({ repoId: r.repoId, repoName, repoColor, files: conflicts });
     }
     normalUnstagedByRepo.set(r.repoId, normal);
     if (excluded.length > 0) {
-      const meta = metaMap.get(r.repoId);
-      excludedGroups.push({
-        repoId: r.repoId,
-        repoName: meta?.name ?? r.repoId.split('/').pop() ?? r.repoId,
-        repoColor: meta?.color ?? '#4ec9b0',
-        files: excluded,
-      });
+      excludedGroups.push({ repoId: r.repoId, repoName, repoColor, files: excluded });
     }
   }
+  const hasConflicts = conflictGroups.length > 0;
+  const conflictRepoIds = new Set(conflictGroups.map(g => g.repoId));
   const hasExcluded = excludedGroups.length > 0;
   const excludedRepoIds = new Set(excludedGroups.map(g => g.repoId));
 
@@ -350,7 +356,7 @@ export function VscodeView({
   const unchangedRepos = isSingleRepo ? [] : repos.filter(isUnchanged);
   const unstagedRepos = repos.filter(r => {
     const normalCount = normalUnstagedByRepo.get(r.repoId)?.length ?? 0;
-    if (r.stagedFiles.length === 0 && normalCount === 0 && (amendRepoIds.has(r.repoId) || excludedRepoIds.has(r.repoId))) return false;
+    if (r.stagedFiles.length === 0 && normalCount === 0 && (amendRepoIds.has(r.repoId) || excludedRepoIds.has(r.repoId) || conflictRepoIds.has(r.repoId))) return false;
     return (r.stagedFiles.length === 0 || normalCount > 0) && !(unchangedRepos.length > 0 && isUnchanged(r));
   });
   const unchanged = unchangedSectionState('vscode-section:unchanged', unchangedRepos.length, isCollapsed);
@@ -380,6 +386,32 @@ export function VscodeView({
         />
       )}
 
+      {/* ── Merge Conflicts ── */}
+      <ConflictsPartition
+        groups={conflictGroups}
+        showRepoName={!isSingleRepo}
+        layout="vscode"
+        viewMode={viewMode}
+        selectedFile={selectedFile}
+        ctxFile={ctxFile}
+        iconTheme={iconTheme}
+        isFileSelected={() => false}
+        isCollapsed={isCollapsed}
+        toggleCollapsed={toggleCollapsed}
+        onToggleFile={() => {}}
+        onSetFiles={() => {}}
+        onSelectFile={onSelectFile}
+        onContextMenu={(e, file) => onContextMenu(e, file, false)}
+        onFolderContextMenu={(e, rid, fp, fs) => onFolderContextMenu(e, rid, fp, fs, false)}
+        onOpenFile={onOpenFile}
+        onRollback={onRollback}
+        onResolveMerge={onResolveMerge}
+        onStageFiles={onStageFiles}
+        activeFolderPath={activeFolderPath}
+        onMultiSelect={onMultiSelect}
+        multiSelectedFiles={multiSelectedFiles}
+      />
+
       {/* ── Staged Changes ── */}
       <SectionHeader
         title={l10n.t('Staged Changes')}
@@ -387,6 +419,7 @@ export function VscodeView({
         collapsed={stagedCollapsed}
         onToggle={() => toggleCollapsed(STAGED_COLLAPSE_KEY)}
         onContextMenu={_e => {/* no-op for now */}}
+        topBorder={hasConflicts && !isCollapsed(CONFLICTS_SECTION_COLLAPSE_KEY)}
         actionIcon={totalStaged > 0 ? "remove" : undefined}
         actionTitle={totalStaged > 0 ? l10n.t('Unstage All') : undefined}
         onAction={totalStaged > 0 ? () => repos.forEach(r => onUnstageAll(r.repoId)) : undefined}

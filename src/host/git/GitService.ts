@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { guardProtectedBranch } from '../utils/protectedBranches';
 import { SimpleGit } from 'simple-git';
-import { createGit } from './gitClient';
+import { createGit, runGitStrict } from './gitClient';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import * as crypto from 'crypto';
@@ -1855,20 +1855,30 @@ export class GitService {
   }
 
   async rebaseContinue(): Promise<void> {
-    // `rebase --continue` opens an editor for the commit being replayed. core.editor=true
-    // is the no-op shell builtin, so the stored message is accepted unchanged and the
-    // command never blocks — simple-git needs allowUnsafeEditor to let the override past.
+    // `rebase --continue` opens an editor for the commit being replayed. Set BOTH
+    // GIT_EDITOR=true (which takes precedence over core.editor if the host environment
+    // inherited GIT_EDITOR) and -c core.editor=true, and use runGitStrict so exit code 1
+    // with stdout-only conflict messages (`needs merge`, `CONFLICT`) is never swallowed.
     await this.changingRefs(async () => {
       let error: unknown;
       try {
-        await createGit(this.rootPath, { unsafe: { allowUnsafeEditor: true } })
-          .raw(['-c', 'core.editor=true', 'rebase', '--continue']);
+        await runGitStrict(
+          this.rootPath,
+          ['-c', 'core.editor=true', 'rebase', '--continue'],
+          { GIT_EDITOR: 'true' },
+        );
       } catch (e: unknown) {
         error = e;
       }
       await this.finishRebaseStash(!error);
       if (error) throw error;
     });
+  }
+
+  /** Stages resolved conflict paths (including deletions via `git add -A -- ...`). */
+  async stageResolvedConflicts(paths: string[]): Promise<void> {
+    if (paths.length === 0) return;
+    await runGitStrict(this.rootPath, ['add', '-A', '--', ...paths]);
   }
 
   // Raw git rather than vsRepo() — getMergeRebaseState() (which the panel uses to decide
@@ -1881,7 +1891,7 @@ export class GitService {
 
   async abortRebase(): Promise<void> {
     await this.changingRefs(async () => {
-      await this.git.raw(['rebase', '--abort']);
+      await runGitStrict(this.rootPath, ['rebase', '--abort']);
       await this.restoreRebaseStash();
     });
   }
@@ -1890,8 +1900,11 @@ export class GitService {
     await this.changingRefs(async () => {
       let error: unknown;
       try {
-        await createGit(this.rootPath, { unsafe: { allowUnsafeEditor: true } })
-          .raw(['-c', 'core.editor=true', 'rebase', '--skip']);
+        await runGitStrict(
+          this.rootPath,
+          ['-c', 'core.editor=true', 'rebase', '--skip'],
+          { GIT_EDITOR: 'true' },
+        );
       } catch (e: unknown) {
         error = e;
       }

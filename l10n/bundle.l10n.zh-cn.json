@@ -1695,5 +1695,11 @@
   "Select all current changes": "全选当前更改",
   "Secondary changes": "次要更改",
   "Select all secondary changes": "全选次要更改",
-  "Changed files matching VS Code files.exclude or search.exclude. Kept apart and unchecked by default so they stay out of primary changes.": "命中 VS Code files.exclude 或 search.exclude 规则的变更文件。默认不勾选并与主要更改区分展示。"
+  "Changed files matching VS Code files.exclude or search.exclude. Kept apart and unchecked by default so they stay out of primary changes.": "命中 VS Code files.exclude 或 search.exclude 规则的变更文件。默认不勾选并与主要更改区分展示。",
+  "Mark as Resolved": "标记为已解决",
+  "Merge Conflicts": "冲突文件",
+  "Files with merge or rebase conflicts. Resolve them and mark as resolved before continuing.": "存在合并或变基冲突的文件。请先解决冲突并标记为已解决后再继续。",
+  "Mark All as Resolved": "全部标记为已解决",
+  "Mark folder as Resolved": "将该文件夹标记为已解决",
+  "Resolve merge conflicts in {0} before continuing the rebase.": "请先解决 {0} 中的合并冲突后再继续变基。"
 }

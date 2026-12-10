@@ -82,12 +82,14 @@ export interface SectionHeaderBarProps {
   checkbox?: Omit<HeaderCheckboxProps, 'marginLeft'>;
   /** Explicit left padding (px) on the main area when no checkbox is present (e.g. 19px to align a read-only Changelist section chevron with checkboxed sections). */
   chevronPadLeft?: number;
+  /** Optional accent color for the left stripe and title (e.g. conflict highlight). */
+  accentColor?: string;
   /** Right-side controls (hover actions, count badge). Receives hover state of the whole header row. */
   right?: (hovered: boolean) => React.ReactNode;
 }
 
 export function SectionHeaderBar({
-  title, collapsed, onToggle, onContextMenu, topBorder = false, hint, checkbox, chevronPadLeft, right,
+  title, collapsed, onToggle, onContextMenu, topBorder = false, hint, checkbox, chevronPadLeft, accentColor, right,
 }: SectionHeaderBarProps) {
   const [hovered, setHovered] = useState(false);
 
@@ -95,6 +97,7 @@ export function SectionHeaderBar({
     <div
       style={{
         ...styles.sectionHeader,
+        ...(accentColor ? { borderLeftColor: accentColor } : {}),
         ...(topBorder ? { borderTop: '1px solid var(--vscode-panel-border)' } : {}),
       }}
       onContextMenu={onContextMenu ? e => { e.preventDefault(); onContextMenu(e); } : undefined}
@@ -112,7 +115,7 @@ export function SectionHeaderBar({
         onClick={onToggle}
       >
         <Codicon name={collapsed ? 'chevron-right' : 'chevron-down'} style={styles.chevron} />
-        <span style={styles.sectionTitle}>{title}</span>
+        <span style={accentColor ? { ...styles.sectionTitle, color: accentColor } : styles.sectionTitle}>{title}</span>
         {right && <div style={styles.rightGroup}>{right(hovered)}</div>}
       </div>
     </div>

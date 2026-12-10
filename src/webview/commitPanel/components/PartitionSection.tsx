@@ -33,6 +33,7 @@ export interface PartitionTreeProps {
   onOpenFile: (file: FileStatus) => void;
   onRollback: (files: FileStatus[]) => void;
   onResolveMerge: (file: FileStatus) => void;
+  onStageFile?: (file: FileStatus) => void;
   activeFolderPath?: string | null;
   onMultiSelect?: (file: FileStatus) => void;
   multiSelectedFiles?: FileStatus[];
@@ -49,6 +50,8 @@ export interface PartitionHeaderProps {
   /** Left padding in px so the chevron (or checkbox) lines up with headers above it. */
   padLeft?: number;
   topBorder?: boolean;
+  /** Optional accent color for title and subtle highlight (e.g. Merge Conflicts). */
+  accentColor?: string;
   /** Optional bulk-selection checkbox (used by selectable partitions in Simplified mode). */
   checkbox?: Omit<HeaderCheckboxProps, 'marginLeft'>;
   /** Optional hover actions on the right. */
@@ -56,9 +59,9 @@ export interface PartitionHeaderProps {
   onContextMenu?: (e: React.MouseEvent) => void;
 }
 
-/** A sub-partition header inside a repository (Simplified mode): Current changes, Secondary changes, Previous commit. */
+/** A sub-partition header inside a repository (Simplified mode): Merge Conflicts, Current changes, Secondary changes, Previous commit. */
 export function PartitionHeader({
-  title, count, countLabel, collapsed, onToggle, hint, padLeft = 20, topBorder = false, checkbox, actions, onContextMenu,
+  title, count, countLabel, collapsed, onToggle, hint, padLeft = 20, topBorder = false, accentColor, checkbox, actions, onContextMenu,
 }: PartitionHeaderProps) {
   const [hovered, setHovered] = useState(false);
 
@@ -68,6 +71,7 @@ export function PartitionHeader({
         ...styles.header,
         paddingLeft: `${padLeft}px`,
         ...(topBorder ? { borderTop: '1px solid var(--vscode-panel-border)' } : {}),
+        ...(accentColor ? { borderLeft: `2px solid ${accentColor}`, paddingLeft: `${Math.max(0, padLeft - 2)}px` } : {}),
       }}
       onClick={onToggle}
       onContextMenu={onContextMenu ? e => { e.preventDefault(); onContextMenu(e); } : undefined}
@@ -77,7 +81,7 @@ export function PartitionHeader({
     >
       {checkbox && <HeaderCheckbox {...checkbox} marginLeft={0} />}
       <Codicon name={collapsed ? 'chevron-right' : 'chevron-down'} style={styles.chevron} />
-      <span style={styles.title}>{title}</span>
+      <span style={accentColor ? { ...styles.title, color: accentColor } : styles.title}>{title}</span>
       {actions && <div style={styles.actions}>{actions(hovered)}</div>}
       <span style={styles.count}>{countLabel ?? count}</span>
     </div>
@@ -135,24 +139,31 @@ export interface PartitionSectionProps extends PartitionTreeProps {
   /** Accessible title for the section-level bulk-select checkbox. */
   selectAllTitle?: string;
   dimmed?: boolean;
+  /** Optional accent color for section left border and title. */
+  accentColor?: string;
   /** Enables unified right-click menu & hover Rollback/Stage actions on section header and per-repo rows. */
   enableGroupActions?: boolean;
   /** Shows `Stage All` alongside `Rollback All` in group actions (VS Code layout). */
   allowStageActions?: boolean;
+  /** Optional custom hover actions on section header (used when `enableGroupActions` is false, e.g. Merge Conflicts). */
+  renderCustomSectionActions?: (allGroups: PartitionGroup[], hovered: boolean) => React.ReactNode;
+  /** Optional custom hover actions on multi-repo sub-rows. */
+  renderCustomRepoActions?: (group: PartitionGroup, hovered: boolean) => React.ReactNode;
   renderVscodeFileActions: (repoId: string, file: FileStatus, hovered: boolean) => React.ReactNode;
   renderVscodeDirActions?: (repoId: string, files: FileStatus[], hovered: boolean) => React.ReactNode;
 }
 
 /**
  * Shared top-level section renderer used by Changelists and VS Code views for
- * secondary file groups (Secondary changes, Previous commit). Reuses `SectionHeaderBar`
- * so height, accent border, and indentation match the primary sections above to the pixel.
+ * secondary file groups (Merge Conflicts, Secondary changes, Previous commit). Reuses
+ * `SectionHeaderBar` so height, accent border, and indentation match the primary sections above.
  */
 export function PartitionSection({
   title, hint, collapseKey, collapseScope, groups, showRepoName,
   layout = 'checkbox', fileBasePad, topBorder = false, hideSelection = false,
-  selectableHeader = false, selectAllTitle, dimmed = true,
+  selectableHeader = false, selectAllTitle, dimmed = true, accentColor,
   enableGroupActions = false, allowStageActions = false,
+  renderCustomSectionActions, renderCustomRepoActions,
   renderVscodeFileActions, renderVscodeDirActions,
   isCollapsed, toggleCollapsed, ...tree
 }: PartitionSectionProps) {
@@ -213,18 +224,19 @@ export function PartitionSection({
             onContextMenu={enableGroupActions ? onContextMenu : undefined}
             topBorder={topBorder}
             hint={hint}
+            accentColor={accentColor}
             checkbox={showCheckboxHeader ? {
               checked: allSelected,
               indeterminate: someSelected,
               title: selectAllTitle,
               onToggle: toggleAllGroups,
             } : undefined}
-            // In Changelists without a checkbox (Previous commit), 3px left border + 19px = 22px
+            // In Changelists without a checkbox (Previous commit / Merge Conflicts), 3px left border + 19px = 22px
             // so the chevron aligns vertically with Changes / Secondary changes / Unchanged.
             chevronPadLeft={!isVscode && !showCheckboxHeader ? 19 : undefined}
             right={hovered => (
               <>
-                {renderActions(hovered)}
+                {enableGroupActions ? renderActions(hovered) : renderCustomSectionActions?.(visible, hovered)}
                 {showCheckboxHeader ? (
                   <CountBadge variant="pill" active={totalSelected > 0}>
                     {totalSelected}/{total}
@@ -260,7 +272,9 @@ export function PartitionSection({
                       onToggle: () => tree.onSetFiles(g.repoId, g.files.map(f => f.path), !repoAllSelected),
                     } : undefined}
                     countLabel={showCheckboxHeader ? `${repoSelected}/${g.files.length}` : g.files.length}
-                    actions={enableGroupActions ? renderActions : undefined}
+                    actions={enableGroupActions
+                      ? renderActions
+                      : renderCustomRepoActions ? hovered => renderCustomRepoActions(g, hovered) : undefined}
                   />
                 )}
               </FileGroupContextSlot>
@@ -307,6 +321,7 @@ export function PartitionSection({
                 onOpenFile={tree.onOpenFile}
                 onRollback={tree.onRollback}
                 onResolveMerge={tree.onResolveMerge}
+                onStageFile={tree.onStageFile}
                 activeFolderPath={tree.activeFolderPath}
                 onMultiSelect={tree.onMultiSelect}
                 multiSelectedFiles={tree.multiSelectedFiles}

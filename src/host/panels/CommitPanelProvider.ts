@@ -6,6 +6,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { getWebviewHtml } from '../utils/webviewHtml';
 import { annotateSearchExcluded } from '../utils/searchExclude';
+import { findFilesWithConflictMarkers } from '../utils/conflictMarkers';
 import { affectsWorkspaceExcludeConfig, resolveWorkspaceExcludeScope } from '../utils/workspaceExclude';
 import { getCommitPanelConfig, isCommitPanelTabShown } from '../ui/commitPanelConfig';
 import { loadBranchDiffGroups, showBranchFileDiff, showBranchDirDiff, takeBranchFiles, type BranchDiffFile, type BranchDiffGroup } from './WorkingTreeDiffPanel';
@@ -1558,16 +1559,34 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
         const repo = this.manager.getRepo(msg.repoId);
         if (!repo) { logWarn('rebase-action', 'Repo not found'); this.post({ type: 'COMMIT_OP_RESULT', requestId: msg.requestId, ok: false, error: vscode.l10n.t('Repo not found') }); return; }
         try {
-          if (msg.action === 'continue') await repo.rebaseContinue();
-          else if (msg.action === 'skip') await repo.rebaseSkip();
-          else await repo.abortRebase();
+          if (msg.action === 'continue') {
+            const currentStatus = await repo.getStatus();
+            const conflictedPaths = Array.from(new Set([
+              ...currentStatus.unstagedFiles.filter(f => f.status === 'conflicted').map(f => f.path),
+              ...currentStatus.stagedFiles.filter(f => f.status === 'conflicted').map(f => f.path),
+            ]));
+            if (conflictedPaths.length > 0) {
+              const unresolved = findFilesWithConflictMarkers(repo.rootPath, conflictedPaths);
+              if (unresolved.length > 0) {
+                throw new Error(vscode.l10n.t('Resolve merge conflicts in {0} before continuing the rebase.', unresolved.join(', ')));
+              }
+              if (msg.autoStageResolved) {
+                await repo.stageResolvedConflicts(conflictedPaths);
+              }
+            }
+            await repo.rebaseContinue();
+          } else if (msg.action === 'skip') {
+            await repo.rebaseSkip();
+          } else {
+            await repo.abortRebase();
+          }
           this.post({ type: 'COMMIT_OP_RESULT', requestId: msg.requestId, ok: true });
           logInfo('rebase-action', `Rebase ${msg.action} in ${msg.repoId}`);
-          this.logProvider?.refresh();
         } catch (e: unknown) {
           logError('rebase-action', formatGitError(e), getRawErrorDetail(e));
           this.post({ type: 'COMMIT_OP_RESULT', requestId: msg.requestId, ok: false, error: formatGitError(e) });
         }
+        this.logProvider?.refresh();
         const rebaseStatus = await this.manager.getAllStatusesFresh();
         this.post({ type: 'COMMIT_STATUS_UPDATE', repos: this.manager.getRepoMetas(), status: rebaseStatus });
         this.postChangelistsUpdate(rebaseStatus);

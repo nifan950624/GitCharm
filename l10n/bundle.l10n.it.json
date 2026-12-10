@@ -1695,5 +1695,11 @@
   "Select all current changes": "Seleziona tutte le modifiche correnti",
   "Secondary changes": "Modifiche secondarie",
   "Select all secondary changes": "Seleziona tutte le modifiche secondarie",
-  "Changed files matching VS Code files.exclude or search.exclude. Kept apart and unchecked by default so they stay out of primary changes.": "File modificati che corrispondono a files.exclude o search.exclude di VS Code. Tenuti separati e deselezionati per impostazione predefinita per distinguerli dalle modifiche principali."
+  "Changed files matching VS Code files.exclude or search.exclude. Kept apart and unchecked by default so they stay out of primary changes.": "File modificati che corrispondono a files.exclude o search.exclude di VS Code. Tenuti separati e deselezionati per impostazione predefinita per distinguerli dalle modifiche principali.",
+  "Mark as Resolved": "Segna come risolto",
+  "Merge Conflicts": "Conflitti di merge",
+  "Files with merge or rebase conflicts. Resolve them and mark as resolved before continuing.": "File con conflitti di merge o rebase. Risolvili e segnali come risolti prima di continuare.",
+  "Mark All as Resolved": "Segna tutti come risolti",
+  "Mark folder as Resolved": "Segna cartella come risolta",
+  "Resolve merge conflicts in {0} before continuing the rebase.": "Risolvi i conflitti di merge in {0} prima di continuare il rebase."
 }

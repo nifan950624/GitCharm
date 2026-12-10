@@ -122,6 +122,7 @@ const FILE_CONTEXT_ITEMS = (): ContextMenuEntry[] => [
 
 const FILE_CONTEXT_ITEMS_CONFLICT = (): ContextMenuEntry[] => [
   { id: 'resolve',   label: l10n.t('Resolve Conflicts'),  icon: 'git-merge' },
+  { id: 'stage',     label: l10n.t('Mark as Resolved'),   icon: 'check' },
   { separator: true },
   ...FILE_CONTEXT_ITEMS(),
 ];
@@ -1997,6 +1998,7 @@ function App() {
                 onOpenFile={f => send({ type: 'COMMIT_OPEN_FILE', repoId: f.repoId, filePath: f.path })}
                 onRollback={discardWorkingFiles}
                 onResolveMerge={f => send({ type: 'COMMIT_OPEN_MERGE_EDITOR', repoId: f.repoId, filePath: f.path })}
+                onStageFiles={stageWorking}
                 onHeaderContextMenu={(e, clId) => setClHeaderCtxMenu({ x: e.clientX, y: e.clientY, changelistId: clId })}
                 onRepoContextMenu={(e, rid, clId) => setRepoCtxMenu({ x: e.clientX, y: e.clientY, repoId: rid, changelistId: clId })}
                 onOpenChanges={rid => send({ type: 'COMMIT_OPEN_ALL_CHANGES', repoId: rid } satisfies CommitToHostMsg)}
@@ -2082,6 +2084,7 @@ function App() {
                       onOpenFile={f => send({ type: 'COMMIT_OPEN_FILE', repoId: f.repoId, filePath: f.path })}
                       onRollback={discardWorkingFiles}
                       onResolveMerge={f => send({ type: 'COMMIT_OPEN_MERGE_EDITOR', repoId: f.repoId, filePath: f.path })}
+                      onStageFiles={stageWorking}
                       onRepoContextMenu={(e, rid) => setRepoCtxMenu({ x: e.clientX, y: e.clientY, repoId: rid })}
                       onOpenAllChanges={rid => send({ type: 'COMMIT_OPEN_ALL_CHANGES', repoId: rid } satisfies CommitToHostMsg)}
                       iconTheme={store.iconTheme}
@@ -2204,7 +2207,13 @@ function App() {
             onForcePushRepos={ids => ids.forEach(doForcePush)}
             onRebaseAction={(repoId, action) => {
               store.setLoading(true);
-              send({ type: 'COMMIT_REBASE_ACTION', requestId: generateId(), repoId, action } satisfies CommitToHostMsg);
+              send({
+                type: 'COMMIT_REBASE_ACTION',
+                requestId: generateId(),
+                repoId,
+                action,
+                autoStageResolved: store.changesViewMode !== 'vscode',
+              } satisfies CommitToHostMsg);
             }}
           />
           </div>

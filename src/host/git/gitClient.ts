@@ -1,4 +1,5 @@
-import { simpleGit, SimpleGit, SimpleGitOptions } from 'simple-git';
+import { execFile } from 'child_process';
+import { simpleGit, type SimpleGit, type SimpleGitOptions } from 'simple-git';
 import { isGitEnvKey, parseEnv } from '@simple-git/argv-parser';
 
 // Git localizes its human-readable output via gettext, but we parse that output as English
@@ -50,4 +51,43 @@ export function createGit(baseDir?: string, options: Partial<SimpleGitOptions> =
     allowEnvironment: [...GUARDED_ENV_KEYS, ...(options.allowEnvironment ?? [])],
   });
   return git.env(GIT_ENV);
+}
+
+/**
+ * Runs `git` directly via `execFile` and ALWAYS rejects on any non-zero exit code.
+ *
+ * Unlike `simple-git.raw()`, which silently resolves with exit code 1 when git writes an error
+ * solely to `stdout` with an empty `stderr` (such as `git rebase --continue` reporting
+ * `file: needs merge`), this helper reliably surfaces the failure and attaches `stdout`/`stderr`.
+ */
+export function runGitStrict(
+  cwd: string,
+  args: string[],
+  extraEnv?: Record<string, string>,
+): Promise<{ stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      'git',
+      ['-c', 'core.quotePath=false', ...args],
+      {
+        cwd,
+        env: extraEnv ? { ...GIT_ENV, ...extraEnv } : GIT_ENV,
+        maxBuffer: 10 * 1024 * 1024,
+      },
+      (err, stdout, stderr) => {
+        if (err) {
+          const out = stdout?.trim() ?? '';
+          const errOut = stderr?.trim() ?? '';
+          const detail = [errOut, out].filter(Boolean).join('\n') || err.message;
+          const wrapped = new Error(detail) as Error & { stdout?: string; stderr?: string; exitCode?: number | string | null };
+          wrapped.stdout = stdout;
+          wrapped.stderr = errOut || out;
+          wrapped.exitCode = (err as NodeJS.ErrnoException).code ?? null;
+          reject(wrapped);
+          return;
+        }
+        resolve({ stdout, stderr });
+      },
+    );
+  });
 }

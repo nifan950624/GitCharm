@@ -7,6 +7,7 @@ import { PartitionHeader, previousCommitStyle } from './AmendPartition';
 import { OpenChangesBtn } from '../../shared/OpenChangesBtn';
 import { InlineIconBtn } from '../../shared/InlineIconBtn';
 import { CountBadge, EmptyChangesNotice, RepoHeaderRow, SingleRepoHeader } from './CommitHeaderPrimitives';
+import { CONFLICT_ACCENT_COLOR } from './ConflictsPartition';
 import { FileGroupContextSlot, FileGroupQuickActions } from './FileGroupActionSlot';
 import { collectDirKeys } from './fileStatusMeta';
 import * as l10n from '@vscode/l10n';
@@ -41,6 +42,7 @@ interface Props {
   onOpenFile: (file: FileStatus) => void;
   onRollback: (files: FileStatus[]) => void;
   onResolveMerge: (file: FileStatus) => void;
+  onStageFiles?: (repoId: string, paths: string[]) => void;
   onRepoContextMenu: (e: React.MouseEvent, repoId: string) => void;
   onOpenAllChanges: (repoId: string) => void;
   iconTheme?: IconThemeData | null;
@@ -57,7 +59,7 @@ export function ProjectGroup({
   isSubmodule, submodulePath, isWorktree, mainWorktreePath,
   selectedFile, viewMode,
   isFileSelected, isCollapsed, toggleCollapsed, hasExpandedDirs, setDirsCollapsed,
-  onToggleFile, onSetFiles, onSelectFile, onContextMenu, onFolderContextMenu, onOpenFile, onRollback, onResolveMerge,
+  onToggleFile, onSetFiles, onSelectFile, onContextMenu, onFolderContextMenu, onOpenFile, onRollback, onResolveMerge, onStageFiles,
   onRepoContextMenu, onOpenAllChanges, iconTheme, activeFolderPath, ctxFile,
   onMultiSelect, multiSelectedFiles, amendFiles = [],
 }: Props) {
@@ -68,27 +70,34 @@ export function ProjectGroup({
   for (const f of repoStatus.unstagedFiles) fileMap.set(f.path, f);
   for (const f of repoStatus.stagedFiles) fileMap.set(f.path, f);
   const allFiles = Array.from(fileMap.values());
-  const normalFiles = allFiles.filter(f => !f.searchExcluded);
-  const excludedFiles = allFiles.filter(f => f.searchExcluded);
+  const conflictFiles = allFiles.filter(f => f.status === 'conflicted');
+  const normalFiles = allFiles.filter(f => f.status !== 'conflicted' && !f.searchExcluded);
+  const excludedFiles = allFiles.filter(f => f.status !== 'conflicted' && f.searchExcluded);
+  const hasConflicts = conflictFiles.length > 0;
   const hasExcluded = excludedFiles.length > 0;
 
   const dirKeys = [
+    ...collectDirKeys(conflictFiles, `conflicts:${repoId}`),
     ...collectDirKeys(normalFiles, repoId),
     ...collectDirKeys(excludedFiles, `excluded:${repoId}`),
     ...collectDirKeys(amendFiles, `amend:${repoId}`),
   ];
   const expanded = viewMode === 'tree' && hasExpandedDirs(dirKeys);
+  const conflictsKey = `conflicts-part:${repoId}`;
   const previousKey = `amend-part:${repoId}`;
   const currentKey = `current-part:${repoId}`;
   const excludedKey = `excluded-part:${repoId}`;
+  const conflictsCollapsed = isCollapsed(conflictsKey);
   const previousCollapsed = isCollapsed(previousKey);
   const currentCollapsed = isCollapsed(currentKey);
   const excludedCollapsed = isCollapsed(excludedKey);
   const split = amendFiles.length > 0;
+  const hasSubHeaders = split || hasExcluded || hasConflicts;
 
   const totalFiles = allFiles.length;
-  const selectedCount = allFiles.filter(f => isFileSelected(repoId, f.path)).length;
-  const allSelected = totalFiles > 0 && selectedCount === totalFiles;
+  const selectableFiles = [...normalFiles, ...excludedFiles];
+  const selectedCount = selectableFiles.filter(f => isFileSelected(repoId, f.path)).length;
+  const allSelected = selectableFiles.length > 0 && selectedCount === selectableFiles.length;
   const someSelected = selectedCount > 0 && !allSelected;
 
   const normalSelected = normalFiles.filter(f => isFileSelected(repoId, f.path)).length;
@@ -100,7 +109,7 @@ export function ProjectGroup({
   const excludedSomeSelected = excludedSelected > 0 && !excludedAllSelected;
 
   const toggleAll = () => {
-    onSetFiles(repoId, allFiles.map(f => f.path), !allSelected);
+    onSetFiles(repoId, selectableFiles.map(f => f.path), !allSelected);
   };
   const toggleAllNormal = () => {
     onSetFiles(repoId, normalFiles.map(f => f.path), !normalAllSelected);
@@ -147,7 +156,7 @@ export function ProjectGroup({
         checkbox={{
           checked: allSelected,
           indeterminate: someSelected,
-          disabled: totalFiles === 0,
+          disabled: selectableFiles.length === 0,
           marginLeft: 6,
           title: l10n.t('Select all files in this repo'),
           onToggle: toggleAll,
@@ -173,9 +182,40 @@ export function ProjectGroup({
 
       {!collapsed && (
         <div style={{ display: 'flex', flexDirection: 'column', ...(!isLast ? { borderBottom: '1px solid var(--vscode-panel-border)' } : {}) }}>
+          {hasConflicts && (
+            <div>
+              <PartitionHeader
+                title={l10n.t('Merge Conflicts')}
+                count={conflictFiles.length}
+                collapsed={conflictsCollapsed}
+                onToggle={() => toggleCollapsed(conflictsKey)}
+                hint={l10n.t('Files with merge or rebase conflicts. Resolve them and mark as resolved before continuing.')}
+                padLeft={20}
+                accentColor={CONFLICT_ACCENT_COLOR}
+                actions={onStageFiles ? hovered => (
+                  <InlineIconBtn
+                    icon="check-all"
+                    title={l10n.t('Mark All as Resolved')}
+                    visible={hovered}
+                    onClick={e => { e.stopPropagation(); onStageFiles(repoId, conflictFiles.map(f => f.path)); }}
+                  />
+                ) : undefined}
+              />
+              {!conflictsCollapsed && (
+                <FileTree
+                  {...sharedTreeProps}
+                  files={conflictFiles}
+                  hideSelection
+                  basePad={36}
+                  collapseScope="conflicts:"
+                  onStageFile={onStageFiles ? file => onStageFiles(file.repoId, [file.path]) : undefined}
+                />
+              )}
+            </div>
+          )}
           {normalFiles.length > 0 ? (
             <>
-              {(split || hasExcluded) && (
+              {hasSubHeaders && (
                 <FileGroupContextSlot files={normalFiles}>
                   {({ onContextMenu: onPartCtx, renderActions }) => (
                     <PartitionHeader
@@ -186,6 +226,7 @@ export function ProjectGroup({
                       onToggle={() => toggleCollapsed(currentKey)}
                       onContextMenu={onPartCtx}
                       padLeft={20}
+                      topBorder={hasConflicts}
                       checkbox={hasExcluded ? {
                         checked: normalAllSelected,
                         indeterminate: normalSomeSelected,
@@ -197,11 +238,11 @@ export function ProjectGroup({
                   )}
                 </FileGroupContextSlot>
               )}
-              {(!(split || hasExcluded) || !currentCollapsed) && (
-                <FileTree {...sharedTreeProps} files={normalFiles} basePad={(split || hasExcluded) ? 36 : undefined} />
+              {(!hasSubHeaders || !currentCollapsed) && (
+                <FileTree {...sharedTreeProps} files={normalFiles} basePad={hasSubHeaders ? 36 : undefined} />
               )}
             </>
-          ) : !split && !hasExcluded ? (
+          ) : !hasSubHeaders ? (
             <EmptyChangesNotice text={l10n.t('No changes')} />
           ) : null}
           {hasExcluded && (
@@ -217,7 +258,7 @@ export function ProjectGroup({
                     onContextMenu={onPartCtx}
                     hint={l10n.t('Changed files matching VS Code files.exclude or search.exclude. Kept apart and unchecked by default so they stay out of primary changes.')}
                     padLeft={20}
-                    topBorder={normalFiles.length > 0}
+                    topBorder={hasConflicts || normalFiles.length > 0}
                     checkbox={{
                       checked: excludedAllSelected,
                       indeterminate: excludedSomeSelected,
