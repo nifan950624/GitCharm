@@ -95,9 +95,8 @@ export async function compareWithCommand(
   fileUri: vscode.Uri,
   openDirectory: (repoId: string, left: DiffSide, right: DiffSide) => Promise<void>,
 ): Promise<void> {
-  const metas = manager.getRepoMetas();
-  const meta = metas.find(m => fileUri.fsPath.startsWith(m.rootPath + path.sep) || fileUri.fsPath === m.rootPath)
-    ?? metas.find(m => fileUri.fsPath.startsWith(m.rootPath));
+  const match = manager.getServiceForFile(fileUri.fsPath);
+  const meta = match ? manager.getRepoMetas().find(m => m.id === match.repoId) : undefined;
   if (!meta) {
     logWarn('compareWith', 'No git repository found for this path.');
     vscode.window.showErrorMessage(vscode.l10n.t('No git repository found for this path.'));

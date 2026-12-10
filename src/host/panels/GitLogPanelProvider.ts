@@ -480,26 +480,7 @@ export class GitLogPanelProvider implements vscode.WebviewViewProvider, vscode.D
 
     webviewView.onDidChangeVisibility(() => {
       if (!webviewView.visible) return;
-      if (this.pendingFilterRepoId !== null) {
-        const repoId = this.pendingFilterRepoId;
-        const branch = this.pendingFilterBranch;
-        this.pendingFilterRepoId = null;
-        this.pendingFilterBranch = null;
-        // Small delay to let the webview finish its initial LOG_REQUEST_COMMITS round-trip
-        setTimeout(() => this.post({ type: 'LOG_FILTER_BY_REPO', repoId, branch }), 150);
-      }
-      if (this.pendingHistory) {
-        const history = this.pendingHistory;
-        this.pendingHistory = null;
-        setTimeout(() => this.post({ type: 'LOG_SHOW_PATH_HISTORY', ...history }), 150);
-      }
-      if (this.pendingScrollHash !== null) {
-        const hash = this.pendingScrollHash;
-        const repoId = this.pendingScrollRepoId!;
-        this.pendingScrollHash = null;
-        this.pendingScrollRepoId = null;
-        setTimeout(() => this.post({ type: 'LOG_SCROLL_TO_COMMIT', hash, repoId }), 150);
-      }
+      this.flushPendingSidebar();
     });
 
     const tabWatcher = vscode.window.tabGroups.onDidChangeTabs(e => {
@@ -528,6 +509,30 @@ export class GitLogPanelProvider implements vscode.WebviewViewProvider, vscode.D
       this.disposables.forEach(d => d.dispose());
       this.disposables = [];
     });
+  }
+
+  /** Flush any actions queued while the docked Log Panel was closed or hidden. */
+  private flushPendingSidebar(): void {
+    if (this.pendingFilterRepoId !== null) {
+      const repoId = this.pendingFilterRepoId;
+      const branch = this.pendingFilterBranch;
+      this.pendingFilterRepoId = null;
+      this.pendingFilterBranch = null;
+      // Small delay to let the webview finish its initial LOG_REQUEST_COMMITS round-trip
+      setTimeout(() => this.post({ type: 'LOG_FILTER_BY_REPO', repoId, branch }), 150);
+    }
+    if (this.pendingHistory) {
+      const history = this.pendingHistory;
+      this.pendingHistory = null;
+      setTimeout(() => this.post({ type: 'LOG_SHOW_PATH_HISTORY', ...history }), 150);
+    }
+    if (this.pendingScrollHash !== null) {
+      const hash = this.pendingScrollHash;
+      const repoId = this.pendingScrollRepoId!;
+      this.pendingScrollHash = null;
+      this.pendingScrollRepoId = null;
+      setTimeout(() => this.post({ type: 'LOG_SCROLL_TO_COMMIT', hash, repoId }), 150);
+    }
   }
 
   /** Focus/reveal the Log Panel in the bottom bar. */
@@ -582,9 +587,8 @@ export class GitLogPanelProvider implements vscode.WebviewViewProvider, vscode.D
 
   /** Resolve a file or folder to its repo and show that path in the Log Panel. */
   async showHistoryForUri(uri: vscode.Uri, directory?: boolean): Promise<void> {
-    const metas = this.manager.getRepoMetas();
-    const meta = metas.find(m => uri.fsPath === m.rootPath || uri.fsPath.startsWith(m.rootPath + path.sep))
-      ?? metas.find(m => uri.fsPath.startsWith(m.rootPath));
+    const match = this.manager.getServiceForFile(uri.fsPath);
+    const meta = match ? this.manager.getRepoMetas().find(m => m.id === match.repoId) : undefined;
     if (!meta) {
       vscode.window.showErrorMessage(vscode.l10n.t('No git repository found for this file.'));
       return;
@@ -895,7 +899,10 @@ export class GitLogPanelProvider implements vscode.WebviewViewProvider, vscode.D
         const compareCounts = await countsPromise;
         post({ type: 'LOG_COMMITS_BATCH', commits, isLast, batchIndex: 0, requestId: msg.requestId, limitReached, maxCommits, compareCounts });
 
-        // A freshly opened undocked panel is only ready once it has asked for commits.
+        // A freshly opened docked or undocked panel is only ready once it has asked for commits.
+        if (msg.skip === 0 && origin === 'sidebar') {
+          this.flushPendingSidebar();
+        }
         if (msg.skip === 0 && origin === 'undocked' && this.pendingUndocked) {
           const queued = this.pendingUndocked;
           this.pendingUndocked = null;

@@ -9,6 +9,7 @@ All notable changes to GitCharm are documented in this file.
 - Local checked-out branches in the Log Panel sidebar show uncommitted change counts alongside upstream ahead/behind counters (`↑N` / `↓N`)
 
 ### 🐛 Bug Fixes
+- **Show File History** and **Compare Directory or File…** now resolve nested repositories and submodules by longest matching root path, flush pending history actions on first open of the docked Log Panel, clear stale filters from the previous repository, and automatically switch to the target repository tab
 - Multi-repository Amend mode now automatically clears when the amended repository is deselected or when multiple repositories are selected, removing stale **Previous commit** sections and restoring the pre-amend commit message draft instead of leaving them stuck after the Amend checkbox hides
 - Continuing, skipping, or aborting a rebase now checks exit codes strictly with `GIT_EDITOR=true` so stdout-only conflict or merge errors are surfaced instead of silently swallowed
 - Context menus and filter popovers across the Log Panel and Commit Panel render in body-level portals so they are no longer clipped by overflow containers or obscured by the commit graph

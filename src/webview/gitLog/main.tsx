@@ -571,10 +571,19 @@ function App() {
   };
 
   showHistoryRef.current = (repoId: string, path: string, follow: boolean) => {
+    const prev = useLogStore.getState();
     // File and directory history is the current checkout, not every branch.
-    const head = useLogStore.getState().branches.find(b => b.repoId === repoId && b.isHead && !b.isRemote);
-    if (useLogStore.getState().commitFilters.compare) store.setCompareCounts(null);
-    const update = { repoId, path, pathFollow: follow, branch: head?.name || 'HEAD', compare: null };
+    const head = prev.branches.find(b => b.repoId === repoId && b.isHead && !b.isRemote);
+    if (prev.commitFilters.compare) store.setCompareCounts(null);
+    const switchingRepo = prev.commitFilters.repoId !== repoId;
+    const update = {
+      ...(switchingRepo ? { text: '', author: '', dateFrom: '', dateTo: '' } : {}),
+      repoId,
+      path,
+      pathFollow: follow,
+      branch: head?.name || 'HEAD',
+      compare: null,
+    };
     store.setCommitFilters(update);
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
     reloadCommits(update);
