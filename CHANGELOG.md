@@ -2,6 +2,16 @@
 
 All notable changes to GitCharm are documented in this file.
 
+## v0.10.7
+
+### ✨ New Features
+- Commit Panel can split changed files matching VS Code's `files.exclude` or `search.exclude` rules (with `search.exclude` inheriting from `files.exclude`) into a separate **Secondary changes** section across Simplified, Changelists, and VS Code views (`gitcharm.commitPanel.splitSearchExcludedFiles`, plus a matching toggle in the Commit Panel view menu). Secondary changes start unchecked and support their own section/per-repo selection, staging, shelving, and rollback
+- Unified hover **Rollback All** quick actions and right-click context menus across file-group and partition headers (**Current changes**, **Secondary changes**, **Changes**, changelist headers, and multi-repo sub-rows) in all three Commit Panel view modes
+
+### 🐛 Bug Fixes
+- Opening VS Code Settings or Settings JSON from the GitCharm Settings panel no longer freezes in Cursor, and now filters directly to `@ext:nifan950624.gitcharm-plus`
+- Aligned indentation of **Secondary changes** and **Previous commit** partitions with primary file lists across all three Commit Panel views, and fixed rollback targeting for changelist headers (**Unversioned Files** / **Changes**) and VS Code unstaged repo headers
+
 ## v0.10.6
 
 ### ✨ New Features

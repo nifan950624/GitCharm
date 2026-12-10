@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import type { FileStatus, GitFileStatus } from '../../shared/types';
+import type { FileStatus } from '../../shared/types';
+import { statusColor, statusLetter } from './fileStatusMeta';
 import { useCommitStore, type ViewMode } from '../store/commitStore';
 import { compareNames, sortChanges } from '../changeSort';
 import type { IconThemeData } from '../../../host/types/messages';
@@ -36,22 +37,6 @@ interface Props {
   hideSelection?: boolean;
   collapseScope?: string;
 }
-
-const STATUS_COLORS: Record<GitFileStatus, string> = {
-  modified:   'var(--vscode-gitDecoration-modifiedResourceForeground)',
-  added:      'var(--vscode-gitDecoration-addedResourceForeground)',
-  deleted:    'var(--vscode-gitDecoration-deletedResourceForeground)',
-  renamed:    'var(--vscode-gitDecoration-renamedResourceForeground, #73c991)',
-  copied:     'var(--vscode-gitDecoration-addedResourceForeground)',
-  untracked:  'var(--vscode-gitDecoration-untrackedResourceForeground)',
-  conflicted: 'var(--vscode-gitDecoration-conflictingResourceForeground)',
-  submodule:  'var(--vscode-gitDecoration-submoduleResourceForeground)',
-};
-
-const STATUS_LETTERS: Record<GitFileStatus, string> = {
-  modified: 'M', added: 'A', deleted: 'D',
-  renamed: 'R', copied: 'C', untracked: 'U', conflicted: 'C', submodule: 'S',
-};
 
 const ICON_SIZE = 16;
 
@@ -186,7 +171,7 @@ function TreeDirNode({ node, depth, ...shared }: { node: TreeDir; depth: number 
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleCollapsed(collapseKey); } }}
       >
         <TreeGuideLines depth={depth} offset={basePad + GUIDE_ICON_CENTER} step={LEVEL_PAD} />
-        {hideSelection ? <span style={styles.selectionSpacer} /> : (
+        {!hideSelection && (
           <Checkbox
             checked={allSelected}
             indeterminate={someSelected}
@@ -194,7 +179,7 @@ function TreeDirNode({ node, depth, ...shared }: { node: TreeDir; depth: number 
             onClick={(e) => e.stopPropagation()}
           />
         )}
-        <div style={styles.treeDirInner} onClick={() => toggleCollapsed(collapseKey)}>
+        <div style={hideSelection ? { ...styles.treeDirInner, paddingLeft: 0 } : styles.treeDirInner} onClick={() => toggleCollapsed(collapseKey)}>
           <Codicon name={open ? 'chevron-down' : 'chevron-right'} style={styles.folderChevron} />
           <FileIcon name={node.name} isFolder isOpen={open} theme={iconTheme} size={ICON_SIZE} />
           <span style={styles.folderName}>{node.name}</span>
@@ -223,8 +208,8 @@ function FileRow({ file, depth = 0, ...shared }: { file: FileStatus; depth?: num
   const isCtxActive = !isSelected && ctxFile?.repoId === file.repoId && ctxFile.path === file.path;
   const isMultiSelected = multiSelectedFiles?.some(f => f.repoId === file.repoId && f.path === file.path) ?? false;
   const checked = isFileSelected(repoId, file.path);
-  const color = STATUS_COLORS[file.status] ?? 'var(--vscode-foreground)';
-  const letter = STATUS_LETTERS[file.status] ?? 'M';
+  const color = statusColor(file.status);
+  const letter = statusLetter(file.status);
   const fileName = file.path.split('/').pop() ?? file.path;
   const dir = (() => { const p = file.path.split('/'); return p.length > 1 ? p.slice(0, -1).join('/') : ''; })();
   const [hovered, setHovered] = useState(false);
@@ -257,7 +242,7 @@ function FileRow({ file, depth = 0, ...shared }: { file: FileStatus; depth?: num
       title={file.path}
     >
       <TreeGuideLines depth={depth} offset={basePad + GUIDE_ICON_CENTER} step={LEVEL_PAD} />
-      {hideSelection ? <span style={styles.selectionSpacer} /> : (
+      {!hideSelection && (
         <Checkbox
           checked={checked}
           onChange={() => onToggleFile(repoId, file.path)}
@@ -321,7 +306,6 @@ export function FileTree({ repoId, files, iconTheme, selectedFile, ctxFile, onSe
 const styles = {
   container: { display: 'flex', flexDirection: 'column' as const },
   checkbox: { flexShrink: 0, margin: 0, accentColor: 'var(--vscode-button-background)' } as React.CSSProperties,
-  selectionSpacer: { width: '13px', flexShrink: 0 } as React.CSSProperties,
   row: (selected: boolean, ctxActive = false, hovered = false): React.CSSProperties => ({
     display: 'flex',
     alignItems: 'center',

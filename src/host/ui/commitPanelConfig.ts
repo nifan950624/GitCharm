@@ -60,5 +60,6 @@ export function getCommitPanelConfig(lastTab: CommitPanelTabId | undefined): Com
     },
     subjectMaxLength: Math.max(0, cfg.get<number>('subjectMaxLength', 0)),
     keepCommitMessage: cfg.get<boolean>('keepCommitMessage', false) === true,
+    splitSearchExcludedFiles: cfg.get<boolean>('splitSearchExcludedFiles', false) === true,
   };
 }

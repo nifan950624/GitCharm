@@ -2,7 +2,7 @@
   "name": "gitcharm-plus",
   "displayName": "GitCharm Plus",
   "description": "%extension.description%",
-  "version": "0.10.6",
+  "version": "0.10.7",
   "publisher": "nifan950624",
   "license": "GPL-3.0-only",
   "repository": {
@@ -350,6 +350,16 @@
         "category": "GitCharm Plus"
       },
       {
+        "command": "gitcharm.enableSplitSearchExcluded",
+        "title": "%command.enableSplitSearchExcluded.title%",
+        "category": "GitCharm Plus"
+      },
+      {
+        "command": "gitcharm.disableSplitSearchExcluded",
+        "title": "%command.disableSplitSearchExcluded.title%",
+        "category": "GitCharm Plus"
+      },
+      {
         "command": "gitcharm.showBranchMenu",
         "title": "%command.showBranchMenu.title%",
         "category": "GitCharm Plus",
@@ -621,9 +631,19 @@
           "group": "2_viewSort@4"
         },
         {
+          "command": "gitcharm.enableSplitSearchExcluded",
+          "when": "view == gitcharm.commitPanel && !gitcharm.splitSearchExcludedFiles",
+          "group": "2_viewSort@5"
+        },
+        {
+          "command": "gitcharm.disableSplitSearchExcluded",
+          "when": "view == gitcharm.commitPanel && gitcharm.splitSearchExcludedFiles",
+          "group": "2_viewSort@5"
+        },
+        {
           "command": "gitcharm.manageHiddenRepos",
           "when": "view == gitcharm.commitPanel",
-          "group": "2_viewSort@5"
+          "group": "2_viewSort@6"
         },
         {
           "command": "gitcharm.log.fetchAndRefresh",
@@ -965,6 +985,14 @@
         },
         {
           "command": "gitcharm.hideReposWithoutChangesChecked",
+          "when": "false"
+        },
+        {
+          "command": "gitcharm.enableSplitSearchExcluded",
+          "when": "false"
+        },
+        {
+          "command": "gitcharm.disableSplitSearchExcluded",
           "when": "false"
         },
         {
@@ -1484,6 +1512,12 @@
             "type": "boolean",
             "default": false,
             "description": "%config.commitPanel.keepCommitMessage.description%"
+          },
+          "gitcharm.commitPanel.splitSearchExcludedFiles": {
+            "order": 59.5,
+            "type": "boolean",
+            "default": false,
+            "description": "%config.commitPanel.splitSearchExcludedFiles.description%"
           },
           "gitcharm.dateFormat": {
             "order": 60,

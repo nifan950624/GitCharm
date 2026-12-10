@@ -6,6 +6,7 @@ import type { IconThemeData } from '../../../host/types/messages';
 import { ChangelistGroup, UnchangedReposGroup } from './ChangelistGroup';
 import { SingleRepoHeader } from './ProjectGroup';
 import { AmendPartition, type AmendGroup } from './AmendPartition';
+import { ExcludedPartition, type ExcludedGroup } from './ExcludedPartition';
 
 interface Props {
   /**
@@ -34,7 +35,6 @@ interface Props {
   onHeaderContextMenu: (e: React.MouseEvent, changelistId: string) => void;
   onRepoContextMenu: (e: React.MouseEvent, repoId: string, changelistId?: string) => void;
   onOpenChanges: (repoId: string) => void;
-  onBranchClick: (repoId: string) => void;
   iconTheme?: IconThemeData | null;
   activeFolderPath?: string | null;
   ctxFile?: { repoId: string; path: string } | null;
@@ -50,7 +50,7 @@ export function ChangelistView({
   selectedFile, viewMode,
   isFileSelected, isCollapsed, toggleCollapsed, hasExpandedDirs, setDirsCollapsed,
   onToggleFile, onSetFiles, onSelectFile, onContextMenu, onFolderContextMenu,
-  onOpenFile, onRollback, onResolveMerge, onHeaderContextMenu, onRepoContextMenu, onOpenChanges, onBranchClick, iconTheme, activeFolderPath, ctxFile,
+  onOpenFile, onRollback, onResolveMerge, onHeaderContextMenu, onRepoContextMenu, onOpenChanges, iconTheme, activeFolderPath, ctxFile,
   onMultiSelect, multiSelectedFiles, amendGroups = [],
 }: Props) {
   // Build a lookup: repoId+path → changelist id
@@ -76,11 +76,29 @@ export function ChangelistView({
     changelistFiles.set(cl.id, new Map());
   }
 
+  const excludedGroups: ExcludedGroup[] = [];
+  const excludedRepoIds = new Set<string>();
+
   for (const r of repos) {
+    // Files matching search.exclude (when split is enabled) are pulled out into their own Excluded partition.
+    const excludedMap = new Map<string, FileStatus>();
+    for (const f of r.unstagedFiles) if (f.searchExcluded) excludedMap.set(f.path, f);
+    for (const f of r.stagedFiles) if (f.searchExcluded) excludedMap.set(f.path, f);
+    if (excludedMap.size > 0) {
+      const meta = metaMap.get(r.repoId);
+      excludedGroups.push({
+        repoId: r.repoId,
+        repoName: meta?.name ?? r.repoId.split('/').pop() ?? r.repoId,
+        repoColor: meta?.color ?? '#4ec9b0',
+        files: Array.from(excludedMap.values()),
+      });
+      excludedRepoIds.add(r.repoId);
+    }
+
     // Unversioned Files: always computed live from git status (untracked files), never from fileAssignments
     const unvMap = changelistFiles.get(CHANGELIST_UNVERSIONED_ID);
     if (unvMap) {
-      const untracked = r.unstagedFiles.filter(f => f.status === 'untracked');
+      const untracked = r.unstagedFiles.filter(f => f.status === 'untracked' && !f.searchExcluded);
       if (untracked.length > 0) {
         unvMap.set(r.repoId, untracked);
       }
@@ -88,9 +106,9 @@ export function ChangelistView({
 
     // All other files: staged + non-untracked unstaged, routed by fileAssignments
     const fileMap = new Map<string, FileStatus>();
-    for (const f of r.stagedFiles) fileMap.set(f.path, f);
+    for (const f of r.stagedFiles) if (!f.searchExcluded) fileMap.set(f.path, f);
     for (const f of r.unstagedFiles) {
-      if (f.status !== 'untracked') fileMap.set(f.path, f);
+      if (f.status !== 'untracked' && !f.searchExcluded) fileMap.set(f.path, f);
     }
 
     for (const file of fileMap.values()) {
@@ -122,8 +140,8 @@ export function ChangelistView({
       return Array.from(clMap.values()).some(files => files.length > 0);
     })
     .map(cl => cl.id);
-  // The "Unchanged" section, when shown, is what comes last.
-  const lastVisibleChangelistId = unchangedRepos.length > 0 || amendGroups.some(g => g.files.length > 0)
+  // The "Unchanged" / "Excluded" / "Previous commit" sections, when shown, come after the changelists.
+  const lastVisibleChangelistId = unchangedRepos.length > 0 || excludedGroups.length > 0 || amendGroups.some(g => g.files.length > 0)
     ? undefined
     : visibleChangelistIds[visibleChangelistIds.length - 1];
 
@@ -141,7 +159,6 @@ export function ChangelistView({
           submodulePath={singleMeta?.submodulePath}
           isWorktree={singleMeta?.isWorktree}
           mainWorktreePath={singleMeta?.mainWorktreePath}
-          onBranchClick={onBranchClick}
           onRepoContextMenu={(e, rid) => onRepoContextMenu(e, rid)}
           onOpenAllChanges={() => {}}
           hideOpenChanges
@@ -173,8 +190,8 @@ export function ChangelistView({
         // Hide "Unversioned Files" when empty
         if (cl.id === CHANGELIST_UNVERSIONED_ID && repoGroups.length === 0) return null;
 
-        // For "Changes": show all repos, but exclude repos that already appear in any other changelist (including Unversioned Files)
-        const reposInOtherChangelists = new Set<string>();
+        // For "Changes": show all repos, but exclude repos that already appear in any other changelist (including Unversioned Files and Excluded)
+        const reposInOtherChangelists = new Set<string>(cl.id === CHANGELIST_DEFAULT_ID ? excludedRepoIds : []);
         if (cl.id === CHANGELIST_DEFAULT_ID) {
           for (const other of changelists) {
             if (other.id === CHANGELIST_DEFAULT_ID) continue;
@@ -222,7 +239,6 @@ export function ChangelistView({
             onHeaderContextMenu={onHeaderContextMenu}
             onRepoContextMenu={onRepoContextMenu}
             onOpenChanges={onOpenChanges}
-            onBranchClick={onBranchClick}
             iconTheme={iconTheme}
             activeFolderPath={activeFolderPath}
             ctxFile={ctxFile}
@@ -231,9 +247,33 @@ export function ChangelistView({
           />
         );
       })}
+      <ExcludedPartition
+        groups={excludedGroups}
+        showRepoName={!singleRepo}
+        fileBasePad={viewMode === 'flat' ? (!singleRepo ? 32 : 20) : (!singleRepo ? 36 : 24)}
+        viewMode={viewMode}
+        selectedFile={selectedFile}
+        ctxFile={ctxFile}
+        iconTheme={iconTheme}
+        isFileSelected={isFileSelected}
+        isCollapsed={isCollapsed}
+        toggleCollapsed={toggleCollapsed}
+        onToggleFile={onToggleFile}
+        onSetFiles={onSetFiles}
+        onSelectFile={onSelectFile}
+        onContextMenu={onContextMenu}
+        onFolderContextMenu={onFolderContextMenu}
+        onOpenFile={onOpenFile}
+        onRollback={onRollback}
+        onResolveMerge={onResolveMerge}
+        activeFolderPath={activeFolderPath}
+        onMultiSelect={onMultiSelect}
+        multiSelectedFiles={multiSelectedFiles}
+      />
       <AmendPartition
         groups={amendGroups}
         showRepoName={!singleRepo}
+        fileBasePad={viewMode === 'flat' ? (!singleRepo ? 32 : 20) : (!singleRepo ? 36 : 24)}
         viewMode={viewMode}
         selectedFile={selectedFile}
         ctxFile={ctxFile}
@@ -286,7 +326,6 @@ export function ChangelistView({
           onResolveMerge={onResolveMerge}
           onRepoContextMenu={onRepoContextMenu}
           onOpenChanges={onOpenChanges}
-          onBranchClick={onBranchClick}
         />
       )}
       {/* Spacer to ensure the empty area below also captures right-click */}

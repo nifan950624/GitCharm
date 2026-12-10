@@ -144,10 +144,12 @@ export interface CommitPanelConfig {
   subjectMaxLength: number;
   /** Leave the commit message in the box after a commit, to reuse it (#109). */
   keepCommitMessage: boolean;
+  /** Split files matching VS Code's `search.exclude` into a separate Excluded section. */
+  splitSearchExcludedFiles: boolean;
 }
 
 export type HostToCommitMsg =
-  | { type: 'COMMIT_STATUS_UPDATE'; repos: RepoMeta[]; status: WorkspaceStatus; iconTheme?: IconThemeData; defaultCommitAction?: CommitAction; hasWorkspaceFolder?: boolean; activeProfile?: { name: string; gitName: string; gitEmail: string; builtIn?: 'local' | 'global' }; panelConfig?: CommitPanelConfig }
+  | { type: 'COMMIT_STATUS_UPDATE'; repos: RepoMeta[]; status: WorkspaceStatus; iconTheme?: IconThemeData; defaultCommitAction?: CommitAction; hasWorkspaceFolder?: boolean; activeProfile?: { name: string; gitName: string; gitEmail: string; builtIn?: 'local' | 'global' }; panelConfig?: CommitPanelConfig; changesViewMode?: 'simplified' | 'changelists' | 'vscode' }
   | { type: 'COMMIT_PANEL_CONFIG'; config: CommitPanelConfig }
   | { type: 'COMMIT_PERSISTED_MESSAGE_RESULT'; message: string }
   | { type: 'COMMIT_DIFF_RESULT'; requestId: string; diff: FileDiff | null; error?: string }
@@ -739,8 +741,6 @@ export type HostToSettingsMsg =
 
 export type SettingsToHostMsg =
   | { type: 'SETTINGS_UPDATE'; key: string; value: unknown; target: SettingsTarget }
-  | { type: 'SETTINGS_OPEN_NATIVE'; key?: string }
-  | { type: 'SETTINGS_OPEN_JSON' }
   | { type: 'SETTINGS_COPY'; text: string }
   | { type: 'SETTINGS_OPEN_URL'; url: string }
   | { type: 'SETTINGS_INTEGRATIONS_GET' }

@@ -1,14 +1,15 @@
-import React, { useState } from 'react';
+import React from 'react';
 import type { FileStatus, RepoMeta, RepoStatus } from '../../shared/types';
 import { useCommitStore, type ViewMode } from '../store/commitStore';
 import { sortChanges } from '../changeSort';
 import type { IconThemeData } from '../../../host/types/messages';
-import { Codicon } from '../../shared/Codicon';
 import { InlineIconBtn } from '../../shared/InlineIconBtn';
-import { SingleRepoHeader } from './ProjectGroup';
+import { CountBadge, EmptyChangesNotice, RepoHeaderRow, SectionHeaderBar, SingleRepoHeader } from './CommitHeaderPrimitives';
+import { FileGroupContextSlot } from './FileGroupActionSlot';
+import { collectDirKeys, statusColor, statusLetter } from './fileStatusMeta';
 import { AmendPartition, type AmendGroup } from './AmendPartition';
+import { EXCLUDED_SECTION_COLLAPSE_KEY, ExcludedPartition, type ExcludedGroup } from './ExcludedPartition';
 import { unchangedSectionState } from './unchangedSection';
-import { branchColor, tagColor } from '../../shared/branchColors';
 import { GenericFileTree } from '../../shared/GenericFileTree';
 import * as l10n from '@vscode/l10n';
 
@@ -40,7 +41,6 @@ interface Props {
   onStageAll: (repoId: string) => void;
   onUnstageAll: (repoId: string) => void;
   onRepoContextMenu: (e: React.MouseEvent, repoId: string, staged: boolean) => void;
-  onBranchClick: (repoId: string) => void;
   onOpenStagedChanges: (repoId: string) => void;
   onOpenUnstagedChanges: (repoId: string) => void;
   iconTheme?: IconThemeData | null;
@@ -53,31 +53,6 @@ interface Props {
   /** Files already in the commit being amended, listed above staged and unstaged changes. */
   amendGroups?: AmendGroup[];
 }
-
-// ── Constants ────────────────────────────────────────────────────────────
-
-const STATUS_COLORS: Record<string, string> = {
-  modified:   'var(--vscode-gitDecoration-modifiedResourceForeground)',
-  added:      'var(--vscode-gitDecoration-addedResourceForeground)',
-  deleted:    'var(--vscode-gitDecoration-deletedResourceForeground)',
-  renamed:    'var(--vscode-gitDecoration-renamedResourceForeground)',
-  untracked:  'var(--vscode-gitDecoration-untrackedResourceForeground)',
-  conflicted: 'var(--vscode-gitDecoration-conflictingResourceForeground)',
-  ignored:    'var(--vscode-gitDecoration-ignoredResourceForeground)',
-  submodule:  'var(--vscode-gitDecoration-submoduleResourceForeground)',
-};
-const STATUS_LETTERS: Record<string, string> = {
-  modified: 'M', added: 'A', deleted: 'D', renamed: 'R',
-  untracked: 'U', conflicted: 'C', ignored: 'I', submodule: 'S',
-};
-
-function statusColor(status: string): string {
-  return STATUS_COLORS[status] ?? 'var(--vscode-foreground)';
-}
-function statusLetter(status: string): string {
-  return STATUS_LETTERS[status] ?? 'M';
-}
-
 
 // ── Repo sub-group ────────────────────────────────────────────────────────
 
@@ -108,7 +83,6 @@ interface RepoSubGroupProps {
   onStageFiles: (paths: string[]) => void;
   onUnstageFiles: (paths: string[]) => void;
   onRepoContextMenu: (e: React.MouseEvent) => void;
-  onBranchClick: (repoId: string) => void;
   onOpenChanges: () => void;
   repoSelected?: boolean;
   onToggleRepoSelection?: () => void;
@@ -123,29 +97,23 @@ interface RepoSubGroupProps {
   headerOnly?: boolean;
 }
 
-function VscodeRepoGroup({ repoStatus, repoName, repoColor, staged, files, viewMode, selectedFile, ctxFile, iconTheme, isCollapsed, toggleCollapsed, hasExpandedDirs, setDirsCollapsed, activeFolderPath, onSelectFile, onContextMenu, onFolderContextMenu, onOpenFile, onRollback, onResolveMerge, onStageFiles, onUnstageFiles, onRepoContextMenu, onBranchClick, onOpenChanges, isFirst = false, isLast = false, repoSelected, onToggleRepoSelection, singleRepo, isSubmodule, submodulePath, isWorktree, mainWorktreePath, onMultiSelect, multiSelectedFiles, headerOnly = false }: RepoSubGroupProps) {
+function VscodeRepoGroup({ repoStatus, repoName, repoColor, staged, files, viewMode, selectedFile, ctxFile, iconTheme, isCollapsed, toggleCollapsed, hasExpandedDirs, setDirsCollapsed, activeFolderPath, onSelectFile, onContextMenu, onFolderContextMenu, onOpenFile, onRollback, onResolveMerge, onStageFiles, onUnstageFiles, onRepoContextMenu, onOpenChanges, isFirst: _isFirst = false, isLast = false, repoSelected, onToggleRepoSelection, singleRepo, isSubmodule, submodulePath, isWorktree, mainWorktreePath, onMultiSelect, multiSelectedFiles, headerOnly = false }: RepoSubGroupProps) {
   const repoId = repoStatus.repoId;
   const changeSortMode = useCommitStore(s => s.viewAndSort.changeSortMode);
   const collapseKey = `vscode-repo-${staged ? 'staged' : 'unstaged'}:${repoId}`;
-  const dirKeys: string[] = [];
-  for (const f of files) {
-    const parts = f.path.split('/');
-    for (let i = 1; i < parts.length; i++) dirKeys.push(`vscode-${staged ? 'staged' : 'unstaged'}-${repoId}:${parts.slice(0, i).join('/')}`);
-  }
+  const dirPrefix = `vscode-${staged ? 'staged' : 'unstaged'}-${repoId}`;
+  const dirKeys = collectDirKeys(files, dirPrefix);
   const expanded = viewMode === 'tree' && hasExpandedDirs(dirKeys);
   const isEmpty = files.length === 0;
   // Empty repos default to collapsed; key presence means "explicitly opened"
   const collapsed = isEmpty ? !isCollapsed(collapseKey) : isCollapsed(collapseKey);
-  const branchClr = repoStatus.branch.detachedTag ? tagColor() : branchColor(repoStatus.branch.name, false);
-  const [hovered, setHovered] = useState(false);
-  const [branchHovered, setBranchHovered] = useState(false);
 
   const onStage   = (file: FileStatus) => onStageFiles([file.path]);
   const onUnstage = (file: FileStatus) => onUnstageFiles([file.path]);
   const onStageFolder   = (fs: FileStatus[]) => onStageFiles(fs.map(f => f.path));
   const onUnstageFolder = (fs: FileStatus[]) => onUnstageFiles(fs.map(f => f.path));
 
-  const dirCollapseKey = (dirPath: string) => `vscode-${staged ? 'staged' : 'unstaged'}-${repoId}:${dirPath}`;
+  const dirCollapseKey = (dirPath: string) => `${dirPrefix}:${dirPath}`;
 
   const isFileSelected = (file: FileStatus) =>
     (selectedFile?.repoId === file.repoId && selectedFile.path === file.path) ||
@@ -165,56 +133,29 @@ function VscodeRepoGroup({ repoStatus, repoName, repoColor, staged, files, viewM
   };
 
   return (
-    <div style={repoGroupStyle(isFirst)}>
+    <div>
       {!singleRepo && (
-        <div
-          style={repoHeaderStyle(repoColor)}
-          onMouseEnter={() => setHovered(true)}
-          onMouseLeave={() => setHovered(false)}
-          onContextMenu={e => { e.preventDefault(); onRepoContextMenu(e); }}
-        >
-          {staged && onToggleRepoSelection && (
-            <input
-              type="checkbox"
-              checked={isEmpty ? false : (repoSelected ?? true)}
-              onChange={e => { if (!isEmpty) { e.stopPropagation(); onToggleRepoSelection?.(); } }}
-              onClick={e => e.stopPropagation()}
-              title={isEmpty ? undefined : l10n.t('Include this repository in the commit')}
-              disabled={isEmpty}
-              style={{ margin: '0 0 0 8px', flexShrink: 0, accentColor: 'var(--vscode-button-background)', cursor: isEmpty ? 'default' : 'pointer', ...(isEmpty ? { opacity: 0.3, pointerEvents: 'none' } : {}) }}
-            />
-          )}
-          <div
-            style={{
-              ...(headerOnly ? { ...repoHeaderMainStyle, cursor: 'default' } : repoHeaderMainStyle),
-              // Checkbox margin-right is cleared by its own shorthand; this 4px is the gap to the chevron.
-              ...(staged && onToggleRepoSelection ? { paddingLeft: 4 } : {}),
-            }}
-            onClick={headerOnly ? undefined : () => toggleCollapsed(collapseKey)}
-          >
-            {headerOnly
-              ? <span style={{ width: '12px', flexShrink: 0 }} />
-              : <Codicon name={collapsed ? 'chevron-right' : 'chevron-down'} style={{ fontSize: '12px', opacity: 0.7, flexShrink: 0 }} />}
-            <span style={repoDotStyle(repoColor)} />
-            <span style={repoNameStyle}>
-              {isWorktree && mainWorktreePath ? mainWorktreePath.split('/').pop() ?? repoName : repoName}
-            </span>
-            {isSubmodule && (
-              <Codicon name="package" style={submoduleIconStyle} title={submodulePath ? l10n.t('Submodule: {0}', submodulePath) : l10n.t('Submodule')} />
-            )}
-            <span
-              style={branchBadgeStyle(branchClr, branchHovered)}
-              onClick={e => { e.stopPropagation(); onBranchClick(repoId); }}
-              onMouseEnter={e => { e.stopPropagation(); setBranchHovered(true); }}
-              onMouseLeave={e => { e.stopPropagation(); setBranchHovered(false); }}
-              title={repoStatus.branch.detachedTag ? l10n.t('Tag: {0} (detached HEAD)', repoStatus.branch.detachedTag) : repoStatus.branch.detachedHash ? l10n.t('Detached HEAD at {0}', repoStatus.branch.detachedHash) : repoStatus.branch.name}
-            >
-              <Codicon name={isWorktree ? 'worktree' : repoStatus.branch.detachedTag ? 'tag' : repoStatus.branch.detachedHash ? 'git-commit' : 'git-branch'} style={{ fontSize: '10px', flexShrink: 0, opacity: 0.8 }} />
-              <span style={branchNameStyle}>{repoStatus.branch.detachedTag ?? repoStatus.branch.detachedHash ?? repoStatus.branch.name}</span>
-            </span>
-          </div>
-          {!isEmpty && (
-            <div style={repoActionsStyle}>
+        <RepoHeaderRow
+          repoName={repoName}
+          repoColor={repoColor}
+          isSubmodule={isSubmodule}
+          submodulePath={submodulePath}
+          isWorktree={isWorktree}
+          mainWorktreePath={mainWorktreePath}
+          collapsed={collapsed}
+          chevronMode={headerOnly ? 'spacer' : 'toggle'}
+          onToggle={headerOnly ? undefined : () => toggleCollapsed(collapseKey)}
+          onContextMenu={onRepoContextMenu}
+          checkbox={staged && onToggleRepoSelection ? {
+            checked: isEmpty ? false : (repoSelected ?? true),
+            disabled: isEmpty,
+            marginLeft: 8,
+            title: l10n.t('Include this repository in the commit'),
+            onToggle: onToggleRepoSelection,
+          } : undefined}
+          rightOutsideMain
+          right={!isEmpty ? hovered => (
+            <>
               {viewMode === 'tree' && !collapsed && dirKeys.length > 0 && (
                 <InlineIconBtn
                   icon={expanded ? 'collapse-all' : 'expand-all'}
@@ -232,15 +173,15 @@ function VscodeRepoGroup({ repoStatus, repoName, repoColor, staged, files, viewM
               ) : (
                 <InlineIconBtn icon="add" title={l10n.t('Stage All')} visible={hovered} onClick={e => { e.stopPropagation(); onStageFiles(files.map(f => f.path)); }} />
               )}
-              <span style={repoCountStyle}>{files.length}</span>
-            </div>
-          )}
-        </div>
+              <CountBadge variant="vscodeRepo">{files.length}</CountBadge>
+            </>
+          ) : undefined}
+        />
       )}
       {!headerOnly && !collapsed && (
         <div style={!isLast ? { borderBottom: '1px solid var(--vscode-panel-border)' } : undefined}>
           {isEmpty ? (
-            <div style={{ padding: '12px 8px', fontSize: '12px', color: 'var(--vscode-foreground)', opacity: 0.4, textAlign: 'center' }}>{l10n.t('No changes')}</div>
+            <EmptyChangesNotice text={l10n.t('No changes')} />
           ) : (
             <GenericFileTree<FileStatus>
               files={viewMode === 'flat' ? sortChanges(files, changeSortMode) : files}
@@ -316,32 +257,28 @@ interface SectionHeaderProps {
 }
 
 function SectionHeader({ title, count, collapsed, onToggle, onContextMenu, actionIcon, actionTitle, onAction, secondActionIcon, secondActionTitle, onSecondAction, openChangesIcon, openChangesTitle, onOpenChanges, topBorder }: SectionHeaderProps) {
-  const [hovered, setHovered] = useState(false);
   return (
-    <div
-      style={topBorder ? { ...sectionHeaderStyle, borderTop: '1px solid var(--vscode-panel-border)' } : sectionHeaderStyle}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      onContextMenu={e => { e.preventDefault(); onContextMenu(e); }}
-    >
-      <div style={sectionHeaderMainStyle} onClick={onToggle}>
-        <Codicon name={collapsed ? 'chevron-right' : 'chevron-down'} style={{ fontSize: '12px', opacity: 0.7, flexShrink: 0 }} />
-        <span style={sectionTitleStyle}>{title}</span>
-      </div>
-      {/* Right side always rendered to avoid layout shift */}
-      <div style={repoActionsStyle}>
-        {onOpenChanges && openChangesIcon && (
-          <InlineIconBtn icon={openChangesIcon} title={openChangesTitle ?? ''} visible={hovered} onClick={e => { e.stopPropagation(); onOpenChanges(); }} />
-        )}
-        {onSecondAction && secondActionIcon && (
-          <InlineIconBtn icon={secondActionIcon} title={secondActionTitle ?? ''} visible={hovered} onClick={e => { e.stopPropagation(); onSecondAction(); }} />
-        )}
-        {onAction && actionIcon && (
-          <InlineIconBtn icon={actionIcon} title={actionTitle ?? ''} visible={hovered} onClick={e => { e.stopPropagation(); onAction(); }} />
-        )}
-        {count !== undefined && <span style={sectionCountStyle}>{count}</span>}
-      </div>
-    </div>
+    <SectionHeaderBar
+      title={title}
+      collapsed={collapsed}
+      onToggle={onToggle}
+      onContextMenu={onContextMenu}
+      topBorder={topBorder}
+      right={hovered => (
+        <>
+          {onOpenChanges && openChangesIcon && (
+            <InlineIconBtn icon={openChangesIcon} title={openChangesTitle ?? ''} visible={hovered} onClick={e => { e.stopPropagation(); onOpenChanges(); }} />
+          )}
+          {onSecondAction && secondActionIcon && (
+            <InlineIconBtn icon={secondActionIcon} title={secondActionTitle ?? ''} visible={hovered} onClick={e => { e.stopPropagation(); onSecondAction(); }} />
+          )}
+          {onAction && actionIcon && (
+            <InlineIconBtn icon={actionIcon} title={actionTitle ?? ''} visible={hovered} onClick={e => { e.stopPropagation(); onAction(); }} />
+          )}
+          {count !== undefined && <CountBadge variant="pill">{count}</CountBadge>}
+        </>
+      )}
+    />
   );
 }
 
@@ -353,7 +290,7 @@ export function VscodeView({
   isCollapsed, toggleCollapsed, hasExpandedDirs, setDirsCollapsed,
   onSelectFile, onContextMenu, onFolderContextMenu, onOpenFile, onRollback, onResolveMerge,
   onStageFiles, onUnstageFiles, onStageAll, onUnstageAll,
-  onRepoContextMenu, onBranchClick, onOpenStagedChanges, onOpenUnstagedChanges, iconTheme, activeFolderPath,
+  onRepoContextMenu, onOpenStagedChanges, onOpenUnstagedChanges, iconTheme, activeFolderPath,
   selectedRepos, onToggleRepoSelection, onOpenAllChanges,
   onMultiSelect, multiSelectedFiles, amendGroups = [],
 }: Props) {
@@ -363,8 +300,31 @@ export function VscodeView({
   const stagedCollapsed   = isCollapsed(STAGED_COLLAPSE_KEY);
   const unstagedCollapsed = isCollapsed(UNSTAGED_COLLAPSE_KEY);
 
+  const normalUnstagedByRepo = new Map<string, FileStatus[]>();
+  const excludedGroups: ExcludedGroup[] = [];
+  for (const r of repos) {
+    const normal: FileStatus[] = [];
+    const excluded: FileStatus[] = [];
+    for (const f of r.unstagedFiles) {
+      if (f.searchExcluded) excluded.push(f);
+      else normal.push(f);
+    }
+    normalUnstagedByRepo.set(r.repoId, normal);
+    if (excluded.length > 0) {
+      const meta = metaMap.get(r.repoId);
+      excludedGroups.push({
+        repoId: r.repoId,
+        repoName: meta?.name ?? r.repoId.split('/').pop() ?? r.repoId,
+        repoColor: meta?.color ?? '#4ec9b0',
+        files: excluded,
+      });
+    }
+  }
+  const hasExcluded = excludedGroups.length > 0;
+  const excludedRepoIds = new Set(excludedGroups.map(g => g.repoId));
+
   const totalStaged   = repos.reduce((s, r) => s + r.stagedFiles.length, 0);
-  const totalUnstaged = repos.reduce((s, r) => s + r.unstagedFiles.length, 0);
+  const totalUnstaged = repos.reduce((s, r) => s + (normalUnstagedByRepo.get(r.repoId)?.length ?? 0), 0);
 
   const stagedRepos = repos.filter(r => r.stagedFiles.length > 0);
 
@@ -389,14 +349,15 @@ export function VscodeView({
   const isUnchanged = (r: RepoStatus) => r.stagedFiles.length === 0 && r.unstagedFiles.length === 0 && !amendRepoIds.has(r.repoId);
   const unchangedRepos = isSingleRepo ? [] : repos.filter(isUnchanged);
   const unstagedRepos = repos.filter(r => {
-    if (r.stagedFiles.length === 0 && r.unstagedFiles.length === 0 && amendRepoIds.has(r.repoId)) return false;
-    return (r.stagedFiles.length === 0 || r.unstagedFiles.length > 0) && !(unchangedRepos.length > 0 && isUnchanged(r));
+    const normalCount = normalUnstagedByRepo.get(r.repoId)?.length ?? 0;
+    if (r.stagedFiles.length === 0 && normalCount === 0 && (amendRepoIds.has(r.repoId) || excludedRepoIds.has(r.repoId))) return false;
+    return (r.stagedFiles.length === 0 || normalCount > 0) && !(unchangedRepos.length > 0 && isUnchanged(r));
   });
   const unchanged = unchangedSectionState('vscode-section:unchanged', unchangedRepos.length, isCollapsed);
   // As for "Changes" under the staged groups: a top border only when the group above is open.
   const lastUnstagedRepo = unstagedRepos[unstagedRepos.length - 1];
   const lastUnstagedRepoExpanded = lastUnstagedRepo
-    ? (lastUnstagedRepo.unstagedFiles.length === 0
+    ? ((normalUnstagedByRepo.get(lastUnstagedRepo.repoId)?.length ?? 0) === 0
         ? isCollapsed(`vscode-repo-unstaged:${lastUnstagedRepo.repoId}`)
         : !isCollapsed(`vscode-repo-unstaged:${lastUnstagedRepo.repoId}`))
     : false;
@@ -413,7 +374,6 @@ export function VscodeView({
           submodulePath={singleMeta?.submodulePath}
           isWorktree={singleMeta?.isWorktree}
           mainWorktreePath={singleMeta?.mainWorktreePath}
-          onBranchClick={onBranchClick}
           onRepoContextMenu={(e, rid) => onRepoContextMenu(e, rid, true)}
           onOpenAllChanges={onOpenAllChanges ?? (() => {})}
           hideOpenChanges
@@ -465,7 +425,6 @@ export function VscodeView({
               onStageFiles={paths => onStageFiles(r.repoId, paths)}
               onUnstageFiles={paths => onUnstageFiles(r.repoId, paths)}
               onRepoContextMenu={e => onRepoContextMenu(e, r.repoId, true)}
-              onBranchClick={onBranchClick}
               onOpenChanges={() => onOpenStagedChanges(r.repoId)}
               repoSelected={selectedRepos.has(r.repoId)}
               onToggleRepoSelection={() => onToggleRepoSelection(r.repoId)}
@@ -482,23 +441,36 @@ export function VscodeView({
       })()}
 
       {/* ── Changes ── */}
-      <SectionHeader
-        title={l10n.t('Changes')}
-        count={totalUnstaged}
-        collapsed={unstagedCollapsed}
-        onToggle={() => toggleCollapsed(UNSTAGED_COLLAPSE_KEY)}
-        onContextMenu={_e => {/* no-op */}}
-        actionIcon={totalUnstaged > 0 ? "add" : undefined}
-        actionTitle={totalUnstaged > 0 ? l10n.t('Stage All') : undefined}
-        onAction={totalUnstaged > 0 ? () => repos.forEach(r => onStageAll(r.repoId)) : undefined}
-        secondActionIcon={totalUnstaged > 0 ? "discard" : undefined}
-        secondActionTitle={totalUnstaged > 0 ? l10n.t('Rollback All') : undefined}
-        onSecondAction={totalUnstaged > 0 ? () => onRollback(repos.flatMap(r => r.unstagedFiles)) : undefined}
-        openChangesIcon={isSingleRepo ? 'diff-multiple' : undefined}
-        openChangesTitle={isSingleRepo ? l10n.t('Open Changes') : undefined}
-        onOpenChanges={isSingleRepo && singleRepoStatus ? () => onOpenUnstagedChanges(singleRepoStatus.repoId) : undefined}
-        topBorder={!stagedCollapsed && totalStaged > 0 && lastStagedRepoExpanded}
-      />
+      <FileGroupContextSlot files={repos.flatMap(r => normalUnstagedByRepo.get(r.repoId) ?? [])} allowStage>
+        {({ onContextMenu: onChangesCtx }) => (
+          <SectionHeader
+            title={l10n.t('Changes')}
+            count={totalUnstaged}
+            collapsed={unstagedCollapsed}
+            onToggle={() => toggleCollapsed(UNSTAGED_COLLAPSE_KEY)}
+            onContextMenu={onChangesCtx}
+            actionIcon={totalUnstaged > 0 ? "add" : undefined}
+            actionTitle={totalUnstaged > 0 ? l10n.t('Stage All') : undefined}
+            onAction={totalUnstaged > 0 ? () => {
+              if (hasExcluded) {
+                repos.forEach(r => {
+                  const paths = (normalUnstagedByRepo.get(r.repoId) ?? []).map(f => f.path);
+                  if (paths.length > 0) onStageFiles(r.repoId, paths);
+                });
+              } else {
+                repos.forEach(r => onStageAll(r.repoId));
+              }
+            } : undefined}
+            secondActionIcon={totalUnstaged > 0 ? "discard" : undefined}
+            secondActionTitle={totalUnstaged > 0 ? l10n.t('Rollback All') : undefined}
+            onSecondAction={totalUnstaged > 0 ? () => onRollback(repos.flatMap(r => normalUnstagedByRepo.get(r.repoId) ?? [])) : undefined}
+            openChangesIcon={isSingleRepo ? 'diff-multiple' : undefined}
+            openChangesTitle={isSingleRepo ? l10n.t('Open Changes') : undefined}
+            onOpenChanges={isSingleRepo && singleRepoStatus ? () => onOpenUnstagedChanges(singleRepoStatus.repoId) : undefined}
+            topBorder={!stagedCollapsed && totalStaged > 0 && lastStagedRepoExpanded}
+          />
+        )}
+      </FileGroupContextSlot>
       {!unstagedCollapsed && (() => {
         return unstagedRepos.map((r, idx) => {
           const meta = metaMap.get(r.repoId);
@@ -511,7 +483,7 @@ export function VscodeView({
               repoName={meta?.name ?? r.repoId.split('/').pop() ?? r.repoId}
               repoColor={meta?.color ?? '#4ec9b0'}
               staged={false}
-              files={r.unstagedFiles}
+              files={normalUnstagedByRepo.get(r.repoId) ?? []}
               viewMode={viewMode}
               selectedFile={selectedFile}
               ctxFile={ctxFile}
@@ -530,7 +502,6 @@ export function VscodeView({
               onStageFiles={paths => onStageFiles(r.repoId, paths)}
               onUnstageFiles={paths => onUnstageFiles(r.repoId, paths)}
               onRepoContextMenu={e => onRepoContextMenu(e, r.repoId, false)}
-              onBranchClick={onBranchClick}
               onOpenChanges={() => onOpenUnstagedChanges(r.repoId)}
               singleRepo={isSingleRepo}
               isSubmodule={meta?.isSubmodule}
@@ -544,9 +515,37 @@ export function VscodeView({
         });
       })()}
 
+      <ExcludedPartition
+        groups={excludedGroups}
+        showRepoName={!isSingleRepo}
+        layout="vscode"
+        topBorder={!unstagedCollapsed && totalUnstaged > 0 && lastUnstagedRepoExpanded}
+        viewMode={viewMode}
+        selectedFile={selectedFile}
+        ctxFile={ctxFile}
+        iconTheme={iconTheme}
+        isFileSelected={() => false}
+        isCollapsed={isCollapsed}
+        toggleCollapsed={toggleCollapsed}
+        onToggleFile={() => {}}
+        onSetFiles={() => {}}
+        onSelectFile={onSelectFile}
+        onContextMenu={(e, file) => onContextMenu(e, file, false)}
+        onFolderContextMenu={(e, rid, fp, fs) => onFolderContextMenu(e, rid, fp, fs, false)}
+        onOpenFile={onOpenFile}
+        onRollback={onRollback}
+        onResolveMerge={onResolveMerge}
+        onStageFiles={onStageFiles}
+        activeFolderPath={activeFolderPath}
+        onMultiSelect={onMultiSelect}
+        multiSelectedFiles={multiSelectedFiles}
+      />
+
       <AmendPartition
         groups={amendGroups}
         showRepoName={!isSingleRepo}
+        layout="vscode"
+        topBorder={hasExcluded ? !isCollapsed(EXCLUDED_SECTION_COLLAPSE_KEY) : (!unstagedCollapsed && totalUnstaged > 0 && lastUnstagedRepoExpanded)}
         viewMode={viewMode}
         selectedFile={selectedFile}
         ctxFile={ctxFile}
@@ -574,7 +573,7 @@ export function VscodeView({
           collapsed={unchanged.collapsed}
           onToggle={() => toggleCollapsed(unchanged.key)}
           onContextMenu={_e => {/* no-op */}}
-          topBorder={!unstagedCollapsed && lastUnstagedRepoExpanded}
+          topBorder={amendRepoIds.size > 0 || hasExcluded || (!unstagedCollapsed && lastUnstagedRepoExpanded)}
         />
       )}
       {unchangedRepos.length > 0 && !unchanged.collapsed && unchangedRepos.map((r, idx) => {
@@ -608,7 +607,6 @@ export function VscodeView({
             onStageFiles={paths => onStageFiles(r.repoId, paths)}
             onUnstageFiles={paths => onUnstageFiles(r.repoId, paths)}
             onRepoContextMenu={e => onRepoContextMenu(e, r.repoId, false)}
-            onBranchClick={onBranchClick}
             onOpenChanges={() => onOpenUnstagedChanges(r.repoId)}
             singleRepo={false}
             isSubmodule={meta?.isSubmodule}
@@ -623,118 +621,3 @@ export function VscodeView({
     </div>
   );
 }
-
-// ── Styles ────────────────────────────────────────────────────────────────
-
-const sectionHeaderStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  background: 'var(--vscode-sideBarSectionHeader-background, rgba(128,128,128,0.08))',
-  borderLeft: '3px solid var(--vscode-focusBorder, var(--vscode-button-background, #007acc))',
-  borderBottom: '1px solid var(--vscode-panel-border)',
-  height: '26px',
-  boxSizing: 'border-box',
-};
-
-const sectionHeaderMainStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: '4px',
-  padding: '3px 8px 3px 8px',
-  cursor: 'pointer',
-  flex: 1,
-  fontSize: '11px',
-  fontWeight: 'bold',
-  textTransform: 'uppercase',
-  letterSpacing: '0.05em',
-  color: 'var(--vscode-foreground)',
-  userSelect: 'none',
-};
-
-const sectionTitleStyle: React.CSSProperties = {
-  flex: 1,
-};
-
-const sectionCountStyle: React.CSSProperties = {
-  background: 'var(--vscode-badge-background)',
-  color: 'var(--vscode-badge-foreground)',
-  borderRadius: '10px',
-  padding: '1px 6px',
-  fontSize: '10px',
-  fontWeight: 'bold',
-  flexShrink: 0,
-  minWidth: '18px',
-  textAlign: 'center',
-  marginLeft: '6px',
-};
-
-const repoGroupStyle = (_isFirst: boolean): React.CSSProperties => ({
-});
-
-const repoHeaderStyle = (color: string): React.CSSProperties => ({
-  display: 'flex',
-  alignItems: 'center',
-  background: `color-mix(in srgb, ${color} 8%, var(--vscode-sideBar-background))`,
-  height: '26px',
-  boxSizing: 'border-box',
-  minWidth: 0,
-  borderBottom: '1px solid var(--vscode-panel-border)',
-  position: 'sticky', top: 0, zIndex: 1,
-});
-
-const repoHeaderMainStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: '4px',
-  padding: '3px 0 3px 8px',
-  cursor: 'pointer',
-  flex: 1,
-  fontSize: '11px',
-  fontWeight: 'bold',
-  textTransform: 'uppercase',
-  letterSpacing: '0.05em',
-  color: 'var(--vscode-foreground)',
-  userSelect: 'none',
-  minWidth: 0,
-  overflow: 'hidden',
-};
-
-const repoDotStyle = (color: string): React.CSSProperties => ({
-  width: '8px', height: '8px', borderRadius: '50%', background: color, flexShrink: 0,
-});
-
-const repoNameStyle: React.CSSProperties = {
-  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 10, minWidth: '20px',
-};
-
-/** `hovered` mirrors the Log panel's "selected row" badge look — solid background instead of the usual 20%-tint. */
-const branchBadgeStyle = (color: string, hovered = false): React.CSSProperties => ({
-  display: 'inline-flex', alignItems: 'center', gap: '3px',
-  fontSize: '10px', fontWeight: 600, textTransform: 'none', letterSpacing: 0,
-  background: hovered ? color : `${color}33`,
-  color: hovered ? 'var(--vscode-editor-background)' : color,
-  border: `1px solid ${hovered ? color : `${color}88`}`,
-  borderRadius: '3px', padding: '1px 5px', flexShrink: 1, minWidth: 0, maxWidth: '160px',
-  marginLeft: '4px', cursor: 'pointer', overflow: 'hidden',
-});
-
-const branchNameStyle: React.CSSProperties = {
-  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0,
-};
-
-const repoCountStyle: React.CSSProperties = {
-  fontSize: '10px', opacity: 0.5, fontWeight: 'normal',
-  textTransform: 'none', letterSpacing: 0, flexShrink: 0,
-  minWidth: '14px', textAlign: 'center', marginLeft: '6px',
-};
-
-const repoActionsStyle: React.CSSProperties = {
-  display: 'flex', alignItems: 'center', gap: '0', flexShrink: 0, paddingRight: '8px',
-};
-
-const submoduleIconStyle: React.CSSProperties = {
-  fontSize: '14px',
-  flexShrink: 0,
-  opacity: 0.75,
-  color: 'var(--vscode-foreground)',
-};

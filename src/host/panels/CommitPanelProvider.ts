@@ -5,6 +5,8 @@ import { confirmAction } from '../utils/confirmAction';
 import * as fs from 'fs';
 import * as path from 'path';
 import { getWebviewHtml } from '../utils/webviewHtml';
+import { annotateSearchExcluded } from '../utils/searchExclude';
+import { affectsWorkspaceExcludeConfig, resolveWorkspaceExcludeScope } from '../utils/workspaceExclude';
 import { getCommitPanelConfig, isCommitPanelTabShown } from '../ui/commitPanelConfig';
 import { loadBranchDiffGroups, showBranchFileDiff, showBranchDirDiff, takeBranchFiles, type BranchDiffFile, type BranchDiffGroup } from './WorkingTreeDiffPanel';
 import { applyDirectoryFiles, directoryDiffTitle, directoryGroup, loadComparedFiles, pickCompareDirectory, promptDirectoryComparison, showPairedDirDiff, showPairedFileDiff, type DiffSide } from './directoryCompare';
@@ -218,6 +220,17 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
       if (e.affectsConfiguration('gitcharm.pullRequests.defaultFilter')) this.requestPullRequestRefresh();
       if (e.affectsConfiguration('gitcharm.issues.autoRefreshInterval')) this.restartIssueAutoRefresh();
       if (e.affectsConfiguration('gitcharm.issues.defaultFilter')) this.requestIssueRefresh();
+      if (e.affectsConfiguration('gitcharm.commitPanel.splitSearchExcludedFiles')) {
+        this.syncSplitSearchExcludedContextKey();
+        this.broadcastCommit({ type: 'COMMIT_PANEL_CONFIG', config: this.getPanelConfig() });
+        this.manager.getAllStatuses().then(status => {
+          this.broadcastCommit({ type: 'COMMIT_STATUS_UPDATE', repos: this.manager.getRepoMetas(), status });
+        });
+      } else if (affectsWorkspaceExcludeConfig(e) && this.isSplitSearchExcludedEnabled()) {
+        this.manager.getAllStatuses().then(status => {
+          this.broadcastCommit({ type: 'COMMIT_STATUS_UPDATE', repos: this.manager.getRepoMetas(), status });
+        });
+      }
     });
 
     this.manager.onStatusChange(async (status) => {
@@ -356,6 +369,9 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
       }
       if (e.affectsConfiguration('gitcharm.changesViewMode') || e.affectsConfiguration('gitcharm.defaultCommitAction')) {
         this.changelistService?.setChangelistMode(this.getChangesViewMode() === 'changelists');
+        // Switch the list immediately. Waiting for a full status read left the panel on
+        // Simplified until git finished, so the other modes looked like they did nothing.
+        this.postChangelistsUpdate();
         this.manager.getAllStatuses().then(status => {
           this.postChangelistsUpdate(status);
           this.post({ type: 'COMMIT_STATUS_UPDATE', repos: this.manager.getRepoMetas(), status });
@@ -398,6 +414,10 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
       if (m.hasWorkspaceFolder === undefined) m.hasWorkspaceFolder = (vscode.workspace.workspaceFolders?.length ?? 0) > 0;
       if (m.activeProfile === undefined) m.activeProfile = this.cachedActiveProfile;
       if (m.panelConfig === undefined) m.panelConfig = this.getPanelConfig();
+      if (m.changesViewMode === undefined) m.changesViewMode = this.getChangesViewMode();
+      if (m.panelConfig.splitSearchExcludedFiles) {
+        m.status = annotateSearchExcluded(m.status, m.repos, resolveWorkspaceExcludeScope);
+      }
     }
   }
 
@@ -1055,6 +1075,26 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
     vscode.commands.executeCommand('setContext', 'gitcharm.repoSortMode', settings.repoSortMode);
     vscode.commands.executeCommand('setContext', 'gitcharm.changeSortMode', settings.changeSortMode);
     vscode.commands.executeCommand('setContext', 'gitcharm.hideReposWithoutChanges', settings.hideReposWithoutChanges);
+    this.syncSplitSearchExcludedContextKey();
+  }
+
+  private isSplitSearchExcludedEnabled(): boolean {
+    return vscode.workspace.getConfiguration('gitcharm.commitPanel').get<boolean>('splitSearchExcludedFiles', false) === true;
+  }
+
+  private syncSplitSearchExcludedContextKey(): void {
+    vscode.commands.executeCommand('setContext', 'gitcharm.splitSearchExcludedFiles', this.isSplitSearchExcludedEnabled());
+  }
+
+  async setSplitSearchExcludedFiles(value: boolean): Promise<void> {
+    const cfg = vscode.workspace.getConfiguration('gitcharm.commitPanel');
+    const inspected = cfg.inspect<boolean>('splitSearchExcludedFiles');
+    const target = inspected?.workspaceFolderValue !== undefined
+      ? vscode.ConfigurationTarget.WorkspaceFolder
+      : inspected?.workspaceValue !== undefined
+        ? vscode.ConfigurationTarget.Workspace
+        : vscode.ConfigurationTarget.Global;
+    await cfg.update('splitSearchExcludedFiles', value, target);
   }
 
   setFileViewMode(mode: 'flat' | 'tree'): void {
@@ -1136,11 +1176,15 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
 
   private postChangelistsUpdate(status?: WorkspaceStatus): void {
     const svc = this.getOrCreateChangelistService();
-    if (!svc) return;
-    if (status) svc.reconcile(status.repos);
+    if (svc && status) {
+      try { svc.reconcile(status.repos); }
+      catch (e) { logWarn('changelists', e instanceof Error ? e.message : String(e)); }
+    }
+    // Always send the mode. Skipping this when the service is missing left the panel
+    // on its default, Simplified, no matter which mode was saved.
     this.broadcastCommit({
       type: 'CHANGELISTS_UPDATE',
-      changelists: svc.getAll().map(cl => ({ ...cl, name: changelistDisplayName(cl) })),
+      changelists: svc ? svc.getAll().map(cl => ({ ...cl, name: changelistDisplayName(cl) })) : [],
       viewMode: this.getChangesViewMode(),
     });
   }

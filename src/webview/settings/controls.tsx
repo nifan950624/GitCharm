@@ -344,7 +344,7 @@ export function HostOverridesEditor({ value, onChange, disabled }: { value: Reco
   );
 }
 
-export interface MenuItem { label: string; onClick(): void; disabled?: boolean; separatorBefore?: boolean }
+export interface MenuItem { label: string; onClick?(): void; href?: string; disabled?: boolean; separatorBefore?: boolean }
 
 /** The "More Actions…" gear of a setting row, with its context menu. */
 export function GearMenu({ items, label }: { items: MenuItem[]; label: string }) {
@@ -368,7 +368,11 @@ export function GearMenu({ items, label }: { items: MenuItem[]; label: string })
           {items.map(item => (
             <React.Fragment key={item.label}>
               {item.separatorBefore && <hr />}
-              <button type="button" role="menuitem" disabled={item.disabled} onClick={() => { setOpen(false); item.onClick(); }}>{item.label}</button>
+              {item.href ? (
+                <a role="menuitem" href={item.href} onClick={() => setTimeout(() => setOpen(false), 0)}>{item.label}</a>
+              ) : (
+                <button type="button" role="menuitem" disabled={item.disabled} onClick={() => { setOpen(false); item.onClick?.(); }}>{item.label}</button>
+              )}
             </React.Fragment>
           ))}
         </div>

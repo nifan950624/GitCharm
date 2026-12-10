@@ -12,6 +12,7 @@ import { UnifiedCommitForm } from './components/UnifiedCommitForm';
 import type { SyncAction } from './syncState';
 import { layoutTabBar, type TabBarWidths } from './tabBarLayout';
 import { ContextMenu, type ContextMenuEntry } from './components/ContextMenu';
+import { FileGroupActionsProvider } from './components/FileGroupActionSlot';
 import { ShelvePanel } from './components/ShelvePanel';
 import { EmptyTabState } from './components/EmptyTabState';
 import { PushTab } from './components/PushTab';
@@ -1122,11 +1123,15 @@ function App() {
     send({ type: 'COMMIT_UNSTAGE_FILES', requestId: generateId(), repoId, paths: real });
   };
   const metaMap = new Map(store.repoMetas.map(m => [m.id, m]));
-  const amendGroups = changesRepos.map(r => ({
-    repoId: r.repoId,
-    repoName: metaMap.get(r.repoId)?.name ?? r.repoId.split('/').pop() ?? r.repoId,
-    files: amendOnlyFilesFor(r, amendFiles, store.amendFlags),
-  })).filter(g => g.files.length > 0);
+  const amendGroups = changesRepos.map(r => {
+    const meta = metaMap.get(r.repoId);
+    return {
+      repoId: r.repoId,
+      repoName: meta?.name ?? r.repoId.split('/').pop() ?? r.repoId,
+      repoColor: meta?.color ?? '#4ec9b0',
+      files: amendOnlyFilesFor(r, amendFiles, store.amendFlags),
+    };
+  }).filter(g => g.files.length > 0);
   const multiRepo = repos.length >= 1;
   const changesMultiRepo = changesRepos.length >= 1;
   // A workspace with one repo gets a neutral header and no mark before the name; a
@@ -1277,8 +1282,7 @@ function App() {
         send({ type: 'COMMIT_UNSTAGE_FILES', requestId: generateId(), repoId: ctx.repoId, paths: workingPaths });
         break;
       case 'rollback':
-        if (working.length === 0) break;
-        send({ type: 'COMMIT_DISCARD_FILES', requestId: generateId(), files: working.map(f => ({ repoId: f.repoId, path: f.path })) });
+        discardWorkingFiles(working);
         break;
       case 'shelve':
         if (workingPaths.length === 0) break;
@@ -1308,19 +1312,27 @@ function App() {
     if (!ctx) return;
     const repoStatus = repos.find(r => r.repoId === ctx.repoId);
     switch (id) {
-      case 'stage-all':
-        send({ type: 'COMMIT_STAGE_ALL', requestId: generateId(), repoId: ctx.repoId });
+      case 'stage-all': {
+        const unstaged = repoStatus?.unstagedFiles ?? [];
+        if (unstaged.some(f => f.searchExcluded)) {
+          const paths = unstaged.filter(f => !f.searchExcluded).map(f => f.path);
+          if (paths.length > 0) send({ type: 'COMMIT_STAGE_FILES', requestId: generateId(), repoId: ctx.repoId, paths });
+        } else {
+          send({ type: 'COMMIT_STAGE_ALL', requestId: generateId(), repoId: ctx.repoId });
+        }
         break;
+      }
       case 'unstage-all':
         send({ type: 'COMMIT_UNSTAGE_ALL', requestId: generateId(), repoId: ctx.repoId });
         break;
       case 'rollback': {
-        const fileMap = new Map<string, FileStatus>();
-        for (const f of repoStatus?.unstagedFiles ?? []) fileMap.set(f.path, f);
-        for (const f of repoStatus?.stagedFiles ?? []) fileMap.set(f.path, f);
-        const allFiles = Array.from(fileMap.values());
-        if (allFiles.length > 0) {
-          send({ type: 'COMMIT_DISCARD_FILES', requestId: generateId(), files: allFiles.map(f => ({ repoId: f.repoId, path: f.path })) });
+        if (store.changesViewMode === 'vscode' && !ctx.stagedSection) {
+          discardWorkingFiles((repoStatus?.unstagedFiles ?? []).filter(f => !f.searchExcluded));
+        } else {
+          const fileMap = new Map<string, FileStatus>();
+          for (const f of repoStatus?.unstagedFiles ?? []) fileMap.set(f.path, f);
+          for (const f of repoStatus?.stagedFiles ?? []) fileMap.set(f.path, f);
+          discardWorkingFiles(Array.from(fileMap.values()));
         }
         break;
       }
@@ -1353,17 +1365,52 @@ function App() {
 
   // ── Changelist actions ────────────────────────────────────────────────────
 
+  const getChangelistFiles = useCallback((changelistId: string): FileStatus[] => {
+    if (changelistId === CHANGELIST_UNVERSIONED_ID) {
+      return changesRepos.flatMap(r => r.unstagedFiles.filter(f => f.status === 'untracked' && !f.searchExcluded));
+    }
+    const cl = store.changelists.find(c => c.id === changelistId);
+    if (!cl) return [];
+    if (changelistId === CHANGELIST_DEFAULT_ID) {
+      const assignedElsewhere = new Set<string>();
+      for (const other of store.changelists) {
+        if (other.id === CHANGELIST_DEFAULT_ID || other.id === CHANGELIST_UNVERSIONED_ID) continue;
+        for (const [rid, paths] of Object.entries(other.fileAssignments)) {
+          for (const p of paths) assignedElsewhere.add(`${rid}::${p}`);
+        }
+      }
+      const files: FileStatus[] = [];
+      for (const r of changesRepos) {
+        const seen = new Set<string>();
+        for (const f of [...r.stagedFiles, ...r.unstagedFiles.filter(u => u.status !== 'untracked')]) {
+          if (f.searchExcluded || seen.has(f.path)) continue;
+          if (assignedElsewhere.has(`${r.repoId}::${f.path}`)) continue;
+          seen.add(f.path);
+          files.push(f);
+        }
+      }
+      return files;
+    }
+    const assignedFiles: FileStatus[] = [];
+    for (const [repoId, paths] of Object.entries(cl.fileAssignments)) {
+      const r = changesRepos.find(repo => repo.repoId === repoId);
+      if (!r) continue;
+      const byPath = new Map<string, FileStatus>();
+      for (const f of [...r.stagedFiles, ...r.unstagedFiles]) if (!f.searchExcluded) byPath.set(f.path, f);
+      for (const p of paths) {
+        const hit = byPath.get(p);
+        if (hit) assignedFiles.push(hit);
+      }
+    }
+    return assignedFiles;
+  }, [changesRepos, store.changelists]);
+
   const handleClHeaderContextMenuSelect = useCallback((id: string) => {
     const ctx = clHeaderCtxMenu;
     if (!ctx) return;
     switch (id) {
       case 'cl-rollback': {
-        const cl = store.changelists.find(c => c.id === ctx.changelistId);
-        if (!cl) break;
-        const files = Object.entries(cl.fileAssignments).flatMap(([repoId, paths]) =>
-          paths.map(path => ({ repoId, path }))
-        );
-        if (files.length > 0) send({ type: 'COMMIT_DISCARD_FILES', requestId: generateId(), files } satisfies CommitToHostMsg);
+        discardWorkingFiles(getChangelistFiles(ctx.changelistId));
         break;
       }
       case 'cl-shelve':
@@ -1372,7 +1419,7 @@ function App() {
       case 'cl-add-to-git': {
         const untrackedByRepo = new Map<string, string[]>();
         for (const r of repos) {
-          const paths = r.unstagedFiles.filter(f => f.status === 'untracked').map(f => f.path);
+          const paths = r.unstagedFiles.filter(f => f.status === 'untracked' && !f.searchExcluded).map(f => f.path);
           if (paths.length > 0) untrackedByRepo.set(r.repoId, paths);
         }
         for (const [repoId, paths] of untrackedByRepo) {
@@ -1395,7 +1442,7 @@ function App() {
         send({ type: 'COMMIT_REQUEST_STATUS' });
         break;
     }
-  }, [clHeaderCtxMenu, store.changelists, changesRepos, send]);
+  }, [clHeaderCtxMenu, store.changelists, getChangelistFiles, repos, send]);
 
   // ── Push actions ──────────────────────────────────────────────────────────
 
@@ -1842,6 +1889,13 @@ function App() {
         {activeTab === 'changes' && (<>
 
           {/* File list */}
+          <FileGroupActionsProvider
+            onRollback={discardWorkingFiles}
+            onStageFiles={stageWorking}
+            onShelveFiles={(repoId, paths) => send({ type: 'SHELVE_PUSH', requestId: generateId(), repoId, name: 'Changes', paths })}
+            onAddToGitignore={files => files.forEach(f => send({ type: 'COMMIT_ADD_TO_GITIGNORE', repoId: f.repoId, entryPath: f.path }))}
+            onRefresh={() => send({ type: 'COMMIT_REQUEST_STATUS' })}
+          >
           <ScrollArea style={{ ...css.repoList, minHeight: 80 }} onKeyDown={(e) => handleTreeNavKeyDown(e, e.currentTarget)}>
             {hideReposWithoutChanges && changesRepos.length === 0 ? (
               <div style={css.filteredEmptyState}>
@@ -1895,7 +1949,6 @@ function App() {
                 onStageAll={rid => send({ type: 'COMMIT_STAGE_ALL', requestId: generateId(), repoId: rid })}
                 onUnstageAll={rid => send({ type: 'COMMIT_UNSTAGE_ALL', requestId: generateId(), repoId: rid })}
                 onRepoContextMenu={(e, rid, staged) => setRepoCtxMenu({ x: e.clientX, y: e.clientY, repoId: rid, stagedSection: staged })}
-                onBranchClick={rid => send({ type: 'COMMIT_SHOW_BRANCH_MENU', repoId: rid })}
                 onOpenStagedChanges={rid => send({ type: 'COMMIT_OPEN_ALL_CHANGES', repoId: rid, section: 'staged' })}
                 onOpenUnstagedChanges={rid => send({ type: 'COMMIT_OPEN_ALL_CHANGES', repoId: rid, section: 'unstaged' })}
                 iconTheme={store.iconTheme}
@@ -1947,7 +2000,6 @@ function App() {
                 onHeaderContextMenu={(e, clId) => setClHeaderCtxMenu({ x: e.clientX, y: e.clientY, changelistId: clId })}
                 onRepoContextMenu={(e, rid, clId) => setRepoCtxMenu({ x: e.clientX, y: e.clientY, repoId: rid, changelistId: clId })}
                 onOpenChanges={rid => send({ type: 'COMMIT_OPEN_ALL_CHANGES', repoId: rid } satisfies CommitToHostMsg)}
-                onBranchClick={rid => send({ type: 'COMMIT_SHOW_BRANCH_MENU', repoId: rid })}
                 iconTheme={store.iconTheme}
                 activeFolderPath={activeFolderPath}
                 ctxFile={ctxFile}
@@ -2044,6 +2096,7 @@ function App() {
               })
             )}
           </ScrollArea>
+          </FileGroupActionsProvider>
 
           {/* Shelve name prompt — appears above commit form */}
           {shelvePrompt && (
@@ -2574,7 +2627,9 @@ function App() {
             x={repoCtxMenu.x} y={repoCtxMenu.y}
             items={(() => {
               const rs = repos.find(r => r.repoId === repoCtxMenu.repoId);
-              const totalFiles = new Set([...(rs?.unstagedFiles ?? []).map(f => f.path), ...(rs?.stagedFiles ?? []).map(f => f.path)]).size;
+              const totalFiles = store.changesViewMode === 'vscode' && !repoCtxMenu.stagedSection
+                ? (rs?.unstagedFiles ?? []).filter(f => !f.searchExcluded).length
+                : new Set([...(rs?.unstagedFiles ?? []).map(f => f.path), ...(rs?.stagedFiles ?? []).map(f => f.path)]).size;
               const noChanges = totalFiles === 0;
               let items = noChanges
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -2644,7 +2699,7 @@ function App() {
               const paths = working.map(f => f.path);
               switch (id) {
                 case 'multi-rollback':
-                  if (working.length > 0) send({ type: 'COMMIT_DISCARD_FILES', requestId: generateId(), files: working.map(f => ({ repoId: f.repoId, path: f.path })) });
+                  discardWorkingFiles(working);
                   break;
                 case 'multi-shelve':
                   if (paths.length > 0) send({ type: 'SHELVE_PUSH', requestId: generateId(), repoId, name: 'Changes', paths });
@@ -2676,13 +2731,7 @@ function App() {
             : isFixed
               ? CHANGELIST_HEADER_ITEMS_FIXED()
               : CHANGELIST_HEADER_ITEMS_CUSTOM();
-        const clFileCount = (() => {
-          if (isEmpty) return 0;
-          if (isUnversioned) return changesRepos.reduce((sum, r) => sum + r.unstagedFiles.filter(f => f.status === 'untracked').length, 0);
-          const cl = store.changelists.find(c => c.id === clHeaderCtxMenu.changelistId);
-          if (!cl) return 0;
-          return Object.values(cl.fileAssignments).reduce((sum, paths) => sum + paths.length, 0);
-        })();
+        const clFileCount = isEmpty ? 0 : getChangelistFiles(clHeaderCtxMenu.changelistId).length;
         return (
           <ContextMenu
             x={clHeaderCtxMenu.x} y={clHeaderCtxMenu.y}

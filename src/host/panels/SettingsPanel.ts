@@ -23,6 +23,18 @@ interface RawProperty {
   editPresentation?: string;
 }
 
+/**
+ * Opened directly in the renderer via `command:` URIs instead of `vscode.commands.executeCommand`.
+ * These built-in workbench actions resolve to a live `IEditorPane` instance; returning that over
+ * the extension-host RPC bridge forces `JSON.stringify` on internal workbench state and freezes
+ * the renderer in Cursor.
+ */
+const ALLOWED_SETTINGS_COMMANDS = [
+  'workbench.action.openSettings',
+  'workbench.action.openSettingsJson',
+  'workbench.action.openWorkspaceSettingsFile',
+];
+
 /** GitCharm's own settings page: a single editor tab, revealed again when already open. */
 export class SettingsPanel {
   private static current: SettingsPanel | undefined;
@@ -41,7 +53,7 @@ export class SettingsPanel {
       'gitcharm.settings',
       vscode.l10n.t('GitCharm Settings'),
       vscode.ViewColumn.Active,
-      { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [extensionUri] },
+      { enableScripts: true, enableCommandUris: ALLOWED_SETTINGS_COMMANDS, retainContextWhenHidden: true, localResourceRoots: [extensionUri] },
     );
     SettingsPanel.current = new SettingsPanel(panel, extensionUri, manager, integrations, section);
   }
@@ -51,7 +63,7 @@ export class SettingsPanel {
    * saved state remembers the category it showed; the page itself restores the rest (target, collapsed groups).
    */
   static restore(panel: vscode.WebviewPanel, state: unknown, extensionUri: vscode.Uri, manager: WorkspaceGitManager, integrations: IntegrationsService): void {
-    panel.webview.options = { enableScripts: true, localResourceRoots: [extensionUri] };
+    panel.webview.options = { enableScripts: true, enableCommandUris: ALLOWED_SETTINGS_COMMANDS, localResourceRoots: [extensionUri] };
     const category = (state as { category?: unknown } | undefined)?.category;
     SettingsPanel.current?.panel.dispose();
     SettingsPanel.current = new SettingsPanel(panel, extensionUri, manager, integrations, typeof category === 'string' ? category : undefined);
@@ -147,12 +159,6 @@ export class SettingsPanel {
         }
         break;
       }
-      case 'SETTINGS_OPEN_NATIVE':
-        await vscode.commands.executeCommand('workbench.action.openSettings', msg.key ? `${SECTION}.${msg.key}` : '@ext:nifan950624.gitcharm');
-        break;
-      case 'SETTINGS_OPEN_JSON':
-        await vscode.commands.executeCommand('workbench.action.openSettingsJson');
-        break;
       case 'SETTINGS_COPY':
         await vscode.env.clipboard.writeText(msg.text);
         break;

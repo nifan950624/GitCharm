@@ -94,6 +94,8 @@ export interface FileStatus {
   status: GitFileStatus;
   staged: boolean;
   unstaged: boolean;
+  /** True when the file matches VS Code's `search.exclude` and split-excluded is enabled. */
+  searchExcluded?: boolean;
 }
 
 export interface DiffLine {

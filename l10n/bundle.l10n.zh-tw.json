@@ -1480,6 +1480,7 @@
   "How the Commit Panel lists your changes, what its main buttons do, and which tabs it shows.": "Commit Panel 如何列出你的變更、其主要按鈕的作用以及顯示哪些索引標籤。",
   "Tab order": "索引標籤順序",
   "Default tab": "預設索引標籤",
+  "Split secondary changes": "拆分次要變更",
   "Tab names": "索引標籤名稱",
   "Changes badge": "Changes 徽章",
   "Sync badge": "「同步」徽章",
@@ -1690,5 +1691,9 @@
   "Git stashes are not shown here. Use Shelve to set changes aside.": "這裡不再顯示 Git 儲藏。請用擱置把變更放到一邊。",
   "Previous commit": "上次提交",
   "Files already in the commit you are amending. They stay in it, and are not part of the selection above.": "這些檔案已經在正在修訂的提交裡，會保留下來，不參與上面的勾選。",
-  "Current changes": "目前變更"
+  "Current changes": "目前變更",
+  "Select all current changes": "全選目前變更",
+  "Secondary changes": "次要變更",
+  "Select all secondary changes": "全選次要變更",
+  "Changed files matching VS Code files.exclude or search.exclude. Kept apart and unchecked by default so they stay out of primary changes.": "符合 VS Code files.exclude 或 search.exclude 規則的變更檔案。預設不勾選並與主要變更區分顯示。"
 }

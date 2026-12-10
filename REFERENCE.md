@@ -145,6 +145,7 @@ Every setting can also be changed from **GitCharm: Settings**, which groups them
 | `gitcharm.commitPanel.showPullRequestsBadge` | `true` | Show the number of pull requests on the Pull Requests tab. |
 | `gitcharm.commitPanel.showIssuesBadge` | `true` | Show the number of issues on the Issues tab. |
 | `gitcharm.commitPanel.showActivityBarBadge` | `true` | Show the number of changed files on GitCharm's icon in the activity bar. |
+| `gitcharm.commitPanel.splitSearchExcludedFiles` | `false` | Show changed files matching VS Code's `files.exclude` or `search.exclude` rules (with `search.exclude` inheriting from `files.exclude`) in a separate **Secondary changes** section, unchecked by default. |
 
 ### Log Panel
 

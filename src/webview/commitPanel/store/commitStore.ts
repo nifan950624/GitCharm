@@ -17,6 +17,8 @@ export interface CommitState {
   // Which repos are checked for a multi-repo push — separate from repoSelections (used for commit).
   pushSelections: Record<string, boolean>;
   seenFiles: Record<string, Set<string>>;
+  /** Paths currently tagged as `searchExcluded` per repo, so newly-excluded files are unchecked. */
+  excludedFiles: Record<string, Set<string>>;
   // collapsed state for repo headers and tree dirs (key = repoId or dirPath)
   collapsedKeys: Set<string>;
   // Repo sections that start collapsed (Shelf, Sync) and the user opened. Apart from
@@ -59,6 +61,7 @@ export interface CommitState {
   setLoading: (v: boolean) => void;
   setError: (err: string | null) => void;
   setChangelists: (changelists: ChangelistData[], viewMode: 'simplified' | 'changelists' | 'vscode') => void;
+  setChangesViewMode: (viewMode: 'simplified' | 'changelists' | 'vscode') => void;
   getRepoStatus: (repoId: string) => RepoStatus | undefined;
   getSelectedRepos: () => string[];
   isCollapsed: (key: string) => boolean;
@@ -100,6 +103,7 @@ export const useCommitStore = create<CommitState>((set, get) => ({
   fileSelections: {},
   pushSelections: {},
   seenFiles: {},
+  excludedFiles: {},
   collapsedKeys: new Set(),
   expandedSections: new Set(),
   selectedFile: null,
@@ -123,11 +127,13 @@ export const useCommitStore = create<CommitState>((set, get) => ({
     const prev = get().repoSelections;
     const prevFiles = get().fileSelections;
     const prevSeen = get().seenFiles;
+    const prevExcluded = get().excludedFiles;
     const prevCollapsed = get().collapsedKeys;
     const { changelists, changesViewMode } = get();
     const repoSelections: Record<string, boolean> = {};
     const fileSelections: FileSelections = {};
     const seenFiles: Record<string, Set<string>> = {};
+    const excludedFiles: Record<string, Set<string>> = {};
     const collapsedKeys = new Set(prevCollapsed);
 
     // Build a lookup of which changelist each file belongs to (only in changelists mode)
@@ -143,13 +149,30 @@ export const useCommitStore = create<CommitState>((set, get) => ({
     for (const r of status.repos) {
       repoSelections[r.repoId] = prev[r.repoId] ?? true;
       const currentPaths = allFilePaths(r);
+      const currentExcluded = new Set<string>();
+      for (const f of r.stagedFiles) if (f.searchExcluded) currentExcluded.add(f.path);
+      for (const f of r.unstagedFiles) if (f.searchExcluded) currentExcluded.add(f.path);
       const prevSelectedSet = prevFiles[r.repoId];
       const prevSeenSet = prevSeen[r.repoId];
+      const prevExcludedSet = prevExcluded[r.repoId];
       const savedSelection = !prevSeenSet && (changesViewMode === 'simplified' || changesViewMode === 'changelists') ? loadPersistedSelection(changesViewMode, r.repoId) : null;
       const next = new Set<string>();
+      let droppedForExclude = false;
       for (const p of currentPaths) {
         const isFirstLoad = !prevSeenSet;
         const isNew = !isFirstLoad && !prevSeenSet.has(p);
+        const isExcluded = currentExcluded.has(p);
+        if (isExcluded) {
+          // Excluded files start unchecked (both on initial load and when newly matching
+          // search.exclude or turning the toggle on). Keep a deliberate manual check once excluded.
+          const isNewlyExcluded = isFirstLoad || !prevExcludedSet?.has(p);
+          if (isNewlyExcluded) {
+            if (prevSelectedSet?.has(p) || savedSelection?.has(p)) droppedForExclude = true;
+          } else if (prevSelectedSet?.has(p)) {
+            next.add(p);
+          }
+          continue;
+        }
         if (isFirstLoad) {
           // Initial load: in simplified/changelists mode restore from localStorage
           if (changesViewMode === 'simplified' || changesViewMode === 'changelists') {
@@ -163,8 +186,12 @@ export const useCommitStore = create<CommitState>((set, get) => ({
           next.add(p);
         }
       }
+      if (droppedForExclude && (changesViewMode === 'simplified' || changesViewMode === 'changelists')) {
+        savePersistedSelection(changesViewMode, r.repoId, next);
+      }
       fileSelections[r.repoId] = next;
       seenFiles[r.repoId] = new Set(currentPaths);
+      excludedFiles[r.repoId] = currentExcluded;
 
       // Auto-collapse repos with no changes; auto-expand only when changes appear on a previously empty repo
       if (!(r.repoId in prev)) {
@@ -177,7 +204,7 @@ export const useCommitStore = create<CommitState>((set, get) => ({
         }
       }
     }
-    set({ repoMetas, status, repoSelections, fileSelections, seenFiles, collapsedKeys, ...(iconTheme !== undefined ? { iconTheme } : {}), ...(defaultCommitAction !== undefined ? { defaultCommitAction } : {}), ...(hasWorkspaceFolder !== undefined ? { hasWorkspaceFolder } : {}), ...(activeProfile !== undefined ? { activeProfile } : {}) });
+    set({ repoMetas, status, repoSelections, fileSelections, seenFiles, excludedFiles, collapsedKeys, ...(iconTheme !== undefined ? { iconTheme } : {}), ...(defaultCommitAction !== undefined ? { defaultCommitAction } : {}), ...(hasWorkspaceFolder !== undefined ? { hasWorkspaceFolder } : {}), ...(activeProfile !== undefined ? { activeProfile } : {}) });
   },
 
   setRepoSelection: (repoId, selected) =>
@@ -252,6 +279,10 @@ export const useCommitStore = create<CommitState>((set, get) => ({
   setError: (err) => set({ error: err }),
   setChangelists: (changelists, viewMode) => {
     set({ changelists, changesViewMode: viewMode });
+  },
+  setChangesViewMode: (viewMode) => {
+    if (get().changesViewMode === viewMode) return;
+    set({ changesViewMode: viewMode });
   },
 
   getRepoStatus: (repoId) => get().status?.repos.find(r => r.repoId === repoId),

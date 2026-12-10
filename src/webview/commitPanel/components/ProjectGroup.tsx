@@ -1,14 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import type { FileStatus, RepoStatus } from '../../shared/types';
 import type { ViewMode } from '../store/commitStore';
 import type { IconThemeData } from '../../../host/types/messages';
 import { FileTree } from './FileTree';
 import { PartitionHeader, previousCommitStyle } from './AmendPartition';
-import { Codicon } from '../../shared/Codicon';
 import { OpenChangesBtn } from '../../shared/OpenChangesBtn';
 import { InlineIconBtn } from '../../shared/InlineIconBtn';
-import { branchColor, tagColor } from '../../shared/branchColors';
+import { CountBadge, EmptyChangesNotice, RepoHeaderRow, SingleRepoHeader } from './CommitHeaderPrimitives';
+import { FileGroupContextSlot, FileGroupQuickActions } from './FileGroupActionSlot';
+import { collectDirKeys } from './fileStatusMeta';
 import * as l10n from '@vscode/l10n';
+
+export { SingleRepoHeader };
 
 interface Props {
   repoStatus: RepoStatus;
@@ -50,7 +53,7 @@ interface Props {
 }
 
 export function ProjectGroup({
-  repoStatus, repoName, repoColor, multiRepo: _multiRepo, singleRepo = false, isFirst = false, isLast = false,
+  repoStatus, repoName, repoColor, multiRepo: _multiRepo, singleRepo = false, isFirst: _isFirst = false, isLast = false,
   isSubmodule, submodulePath, isWorktree, mainWorktreePath,
   selectedFile, viewMode,
   isFileSelected, isCollapsed, toggleCollapsed, hasExpandedDirs, setDirsCollapsed,
@@ -65,21 +68,22 @@ export function ProjectGroup({
   for (const f of repoStatus.unstagedFiles) fileMap.set(f.path, f);
   for (const f of repoStatus.stagedFiles) fileMap.set(f.path, f);
   const allFiles = Array.from(fileMap.values());
+  const normalFiles = allFiles.filter(f => !f.searchExcluded);
+  const excludedFiles = allFiles.filter(f => f.searchExcluded);
+  const hasExcluded = excludedFiles.length > 0;
 
-  const dirKeys: string[] = [];
-  for (const f of allFiles) {
-    const parts = f.path.split('/');
-    for (let i = 1; i < parts.length; i++) dirKeys.push(`${repoId}:${parts.slice(0, i).join('/')}`);
-  }
-  for (const f of amendFiles) {
-    const parts = f.path.split('/');
-    for (let i = 1; i < parts.length; i++) dirKeys.push(`amend:${repoId}:${parts.slice(0, i).join('/')}`);
-  }
+  const dirKeys = [
+    ...collectDirKeys(normalFiles, repoId),
+    ...collectDirKeys(excludedFiles, `excluded:${repoId}`),
+    ...collectDirKeys(amendFiles, `amend:${repoId}`),
+  ];
   const expanded = viewMode === 'tree' && hasExpandedDirs(dirKeys);
   const previousKey = `amend-part:${repoId}`;
   const currentKey = `current-part:${repoId}`;
+  const excludedKey = `excluded-part:${repoId}`;
   const previousCollapsed = isCollapsed(previousKey);
   const currentCollapsed = isCollapsed(currentKey);
+  const excludedCollapsed = isCollapsed(excludedKey);
   const split = amendFiles.length > 0;
 
   const totalFiles = allFiles.length;
@@ -87,104 +91,148 @@ export function ProjectGroup({
   const allSelected = totalFiles > 0 && selectedCount === totalFiles;
   const someSelected = selectedCount > 0 && !allSelected;
 
+  const normalSelected = normalFiles.filter(f => isFileSelected(repoId, f.path)).length;
+  const normalAllSelected = normalFiles.length > 0 && normalSelected === normalFiles.length;
+  const normalSomeSelected = normalSelected > 0 && !normalAllSelected;
+
+  const excludedSelected = excludedFiles.filter(f => isFileSelected(repoId, f.path)).length;
+  const excludedAllSelected = excludedFiles.length > 0 && excludedSelected === excludedFiles.length;
+  const excludedSomeSelected = excludedSelected > 0 && !excludedAllSelected;
+
   const toggleAll = () => {
     onSetFiles(repoId, allFiles.map(f => f.path), !allSelected);
   };
+  const toggleAllNormal = () => {
+    onSetFiles(repoId, normalFiles.map(f => f.path), !normalAllSelected);
+  };
+  const toggleAllExcluded = () => {
+    onSetFiles(repoId, excludedFiles.map(f => f.path), !excludedAllSelected);
+  };
 
-  const [hovered, setHovered] = useState(false);
-
-  const checkboxRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (checkboxRef.current) checkboxRef.current.indeterminate = someSelected;
-  }, [someSelected]);
+  const sharedTreeProps = {
+    repoId,
+    iconTheme,
+    selectedFile,
+    onSelect: onSelectFile,
+    onToggleFile,
+    onSetFiles,
+    isFileSelected,
+    isCollapsed,
+    toggleCollapsed,
+    onContextMenu,
+    onFolderContextMenu,
+    onOpenFile,
+    onRollback,
+    onResolveMerge,
+    viewMode,
+    activeFolderPath,
+    ctxFile,
+    onMultiSelect,
+    multiSelectedFiles,
+  };
 
   return (
-    <div style={styles.container(isFirst)}>
-      <div
-        style={styles.header(repoColor, singleRepo)}
-        onContextMenu={e => { e.preventDefault(); onRepoContextMenu(e, repoId); }}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-      >
-        <input
-          ref={checkboxRef}
-          type="checkbox"
-          checked={allSelected}
-          onChange={totalFiles > 0 ? toggleAll : () => {}}
-          onClick={(e) => e.stopPropagation()}
-          disabled={totalFiles === 0}
-          style={{ ...styles.repoCheckbox, ...(totalFiles === 0 ? { opacity: 0.3, cursor: 'default', pointerEvents: 'none' } : {}) }}
-          title={totalFiles > 0 ? l10n.t('Select all files in this repo') : undefined}
-        />
-
-        <div style={styles.headerMain} onClick={() => toggleCollapsed(repoId)}>
-          <Codicon name={collapsed ? 'chevron-right' : 'chevron-down'} style={styles.chevron} />
-          {!singleRepo && <span style={styles.dot(repoColor)} />}
-          <span style={styles.name}>
-            {isWorktree && mainWorktreePath ? mainWorktreePath.split('/').pop() ?? repoName : repoName}
-          </span>
-          {isSubmodule && (
-            <Codicon name="package" style={styles.submoduleIcon} title={submodulePath ? l10n.t('Submodule: {0}', submodulePath) : l10n.t('Submodule')} />
-          )}
-          {totalFiles > 0 && (
-            <div style={styles.rightGroup}>
-              {viewMode === 'tree' && !collapsed && dirKeys.length > 0 && (
-                <InlineIconBtn
-                  icon={expanded ? 'collapse-all' : 'expand-all'}
-                  title={expanded ? l10n.t('Collapse') : l10n.t('Expand')}
-                  visible={hovered}
-                  onClick={e => { e.stopPropagation(); setDirsCollapsed(dirKeys, expanded); }}
-                />
-              )}
-              <OpenChangesBtn visible={hovered} onClick={e => { e.stopPropagation(); onOpenAllChanges(repoId); }} />
-              <span style={styles.countBadge(selectedCount > 0)}>
-                {selectedCount}/{totalFiles}
-              </span>
-            </div>
-          )}
-        </div>
-      </div>
+    <div>
+      <RepoHeaderRow
+        repoName={repoName}
+        repoColor={repoColor}
+        singleRepo={singleRepo}
+        isSubmodule={isSubmodule}
+        submodulePath={submodulePath}
+        isWorktree={isWorktree}
+        mainWorktreePath={mainWorktreePath}
+        collapsed={collapsed}
+        onToggle={() => toggleCollapsed(repoId)}
+        onContextMenu={e => onRepoContextMenu(e, repoId)}
+        checkbox={{
+          checked: allSelected,
+          indeterminate: someSelected,
+          disabled: totalFiles === 0,
+          marginLeft: 6,
+          title: l10n.t('Select all files in this repo'),
+          onToggle: toggleAll,
+        }}
+        right={totalFiles > 0 ? hovered => (
+          <>
+            {viewMode === 'tree' && !collapsed && dirKeys.length > 0 && (
+              <InlineIconBtn
+                icon={expanded ? 'collapse-all' : 'expand-all'}
+                title={expanded ? l10n.t('Collapse') : l10n.t('Expand')}
+                visible={hovered}
+                onClick={e => { e.stopPropagation(); setDirsCollapsed(dirKeys, expanded); }}
+              />
+            )}
+            <OpenChangesBtn visible={hovered} onClick={e => { e.stopPropagation(); onOpenAllChanges(repoId); }} />
+            <FileGroupQuickActions files={allFiles} visible={hovered} />
+            <CountBadge variant="pill" active={selectedCount > 0}>
+              {selectedCount}/{totalFiles}
+            </CountBadge>
+          </>
+        ) : undefined}
+      />
 
       {!collapsed && (
-        <div style={{ ...styles.body, ...(!isLast ? { borderBottom: '1px solid var(--vscode-panel-border)' } : {}) }}>
-          {allFiles.length > 0 ? (
+        <div style={{ display: 'flex', flexDirection: 'column', ...(!isLast ? { borderBottom: '1px solid var(--vscode-panel-border)' } : {}) }}>
+          {normalFiles.length > 0 ? (
             <>
-              {split && (
-                <PartitionHeader
-                  title={l10n.t('Current changes')}
-                  count={allFiles.length}
-                  collapsed={currentCollapsed}
-                  onToggle={() => toggleCollapsed(currentKey)}
-                />
+              {(split || hasExcluded) && (
+                <FileGroupContextSlot files={normalFiles}>
+                  {({ onContextMenu: onPartCtx, renderActions }) => (
+                    <PartitionHeader
+                      title={l10n.t('Current changes')}
+                      count={normalFiles.length}
+                      countLabel={hasExcluded ? `${normalSelected}/${normalFiles.length}` : normalFiles.length}
+                      collapsed={currentCollapsed}
+                      onToggle={() => toggleCollapsed(currentKey)}
+                      onContextMenu={onPartCtx}
+                      padLeft={20}
+                      checkbox={hasExcluded ? {
+                        checked: normalAllSelected,
+                        indeterminate: normalSomeSelected,
+                        title: l10n.t('Select all current changes'),
+                        onToggle: toggleAllNormal,
+                      } : undefined}
+                      actions={renderActions}
+                    />
+                  )}
+                </FileGroupContextSlot>
               )}
-              {(!split || !currentCollapsed) && (
-                <FileTree
-                  repoId={repoId}
-                  files={allFiles}
-                  iconTheme={iconTheme}
-                  selectedFile={selectedFile}
-                  onSelect={onSelectFile}
-                  onToggleFile={onToggleFile}
-                  onSetFiles={onSetFiles}
-                  isFileSelected={isFileSelected}
-                  isCollapsed={isCollapsed}
-                  toggleCollapsed={toggleCollapsed}
-                  onContextMenu={onContextMenu}
-                  onFolderContextMenu={onFolderContextMenu}
-                  onOpenFile={onOpenFile}
-                  onRollback={onRollback}
-                  onResolveMerge={onResolveMerge}
-                  viewMode={viewMode}
-                  activeFolderPath={activeFolderPath}
-                  ctxFile={ctxFile}
-                  onMultiSelect={onMultiSelect}
-                  multiSelectedFiles={multiSelectedFiles}
-                />
+              {(!(split || hasExcluded) || !currentCollapsed) && (
+                <FileTree {...sharedTreeProps} files={normalFiles} basePad={(split || hasExcluded) ? 36 : undefined} />
               )}
             </>
-          ) : !split ? (
-            <div style={styles.noChanges}>{l10n.t('No changes')}</div>
+          ) : !split && !hasExcluded ? (
+            <EmptyChangesNotice text={l10n.t('No changes')} />
           ) : null}
+          {hasExcluded && (
+            <div>
+              <FileGroupContextSlot files={excludedFiles}>
+                {({ onContextMenu: onPartCtx, renderActions }) => (
+                  <PartitionHeader
+                    title={l10n.t('Secondary changes')}
+                    count={excludedFiles.length}
+                    countLabel={`${excludedSelected}/${excludedFiles.length}`}
+                    collapsed={excludedCollapsed}
+                    onToggle={() => toggleCollapsed(excludedKey)}
+                    onContextMenu={onPartCtx}
+                    hint={l10n.t('Changed files matching VS Code files.exclude or search.exclude. Kept apart and unchecked by default so they stay out of primary changes.')}
+                    padLeft={20}
+                    topBorder={normalFiles.length > 0}
+                    checkbox={{
+                      checked: excludedAllSelected,
+                      indeterminate: excludedSomeSelected,
+                      title: l10n.t('Select all secondary changes'),
+                      onToggle: toggleAllExcluded,
+                    }}
+                    actions={renderActions}
+                  />
+                )}
+              </FileGroupContextSlot>
+              {!excludedCollapsed && (
+                <FileTree {...sharedTreeProps} files={excludedFiles} basePad={36} collapseScope="excluded:" />
+              )}
+            </div>
+          )}
           {split && (
             <div style={previousCommitStyle}>
               <PartitionHeader
@@ -193,32 +241,11 @@ export function ProjectGroup({
                 collapsed={previousCollapsed}
                 onToggle={() => toggleCollapsed(previousKey)}
                 hint={l10n.t('Files already in the commit you are amending. They stay in it, and are not part of the selection above.')}
+                padLeft={20}
+                topBorder={normalFiles.length > 0 || hasExcluded}
               />
               {!previousCollapsed && (
-                <FileTree
-                  repoId={repoId}
-                  files={amendFiles}
-                  iconTheme={iconTheme}
-                  selectedFile={selectedFile}
-                  onSelect={onSelectFile}
-                  onToggleFile={onToggleFile}
-                  onSetFiles={onSetFiles}
-                  isFileSelected={isFileSelected}
-                  isCollapsed={isCollapsed}
-                  toggleCollapsed={toggleCollapsed}
-                  onContextMenu={onContextMenu}
-                  onFolderContextMenu={onFolderContextMenu}
-                  onOpenFile={onOpenFile}
-                  onRollback={onRollback}
-                  onResolveMerge={onResolveMerge}
-                  viewMode={viewMode}
-                  activeFolderPath={activeFolderPath}
-                  ctxFile={ctxFile}
-                  onMultiSelect={onMultiSelect}
-                  multiSelectedFiles={multiSelectedFiles}
-                  hideSelection
-                  collapseScope="amend:"
-                />
+                <FileTree {...sharedTreeProps} files={amendFiles} basePad={36} hideSelection collapseScope="amend:" />
               )}
             </div>
           )}
@@ -227,175 +254,3 @@ export function ProjectGroup({
     </div>
   );
 }
-
-interface SingleRepoHeaderProps {
-  repoStatus: RepoStatus;
-  repoName: string;
-  repoColor: string;
-  isSubmodule?: boolean;
-  submodulePath?: string;
-  isWorktree?: boolean;
-  mainWorktreePath?: string;
-  onBranchClick: (repoId: string) => void;
-  onRepoContextMenu: (e: React.MouseEvent, repoId: string) => void;
-  onOpenAllChanges: (repoId: string) => void;
-  hideOpenChanges?: boolean;
-}
-
-export function SingleRepoHeader({ repoStatus, repoName, repoColor, isSubmodule, submodulePath, isWorktree, mainWorktreePath, onBranchClick, onRepoContextMenu, onOpenAllChanges, hideOpenChanges }: SingleRepoHeaderProps) {
-  const repoId = repoStatus.repoId;
-  const branchClr = repoStatus.branch.detachedTag
-    ? tagColor()
-    : branchColor(repoStatus.branch.name, false);
-  const [hovered, setHovered] = useState(false);
-
-  return (
-    <div
-      style={styles.header(repoColor, true)}
-      onContextMenu={e => { e.preventDefault(); onRepoContextMenu(e, repoId); }}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-    >
-      <div style={styles.headerMain} onClick={() => onBranchClick(repoId)}>
-        <span style={styles.name}>
-          {isWorktree && mainWorktreePath ? mainWorktreePath.split('/').pop() ?? repoName : repoName}
-        </span>
-        {isSubmodule && (
-          <Codicon name="package" style={styles.submoduleIcon} title={submodulePath ? l10n.t('Submodule: {0}', submodulePath) : l10n.t('Submodule')} />
-        )}
-        <span
-          style={styles.branchBadge(branchClr)}
-          onClick={e => { e.stopPropagation(); onBranchClick(repoId); }}
-          title={repoStatus.branch.detachedTag ? l10n.t('Tag: {0} (detached HEAD)', repoStatus.branch.detachedTag) : repoStatus.branch.detachedHash ? l10n.t('Detached HEAD at {0}', repoStatus.branch.detachedHash) : repoStatus.branch.name}
-        >
-          <Codicon name={isWorktree ? 'worktree' : repoStatus.branch.detachedTag ? 'tag' : repoStatus.branch.detachedHash ? 'git-commit' : 'git-branch'} style={{ fontSize: '10px', flexShrink: 0, opacity: 0.8 }} />
-          <span style={styles.branchName}>{repoStatus.branch.detachedTag ?? repoStatus.branch.detachedHash ?? repoStatus.branch.name}</span>
-        </span>
-        {!hideOpenChanges && (
-          <div style={styles.rightGroup}>
-            <OpenChangesBtn visible={hovered} onClick={e => { e.stopPropagation(); onOpenAllChanges(repoId); }} />
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-const styles = {
-  container: (_isFirst: boolean): React.CSSProperties => ({
-  }),
-  header: (color: string, singleRepo?: boolean): React.CSSProperties => ({
-    display: 'flex',
-    alignItems: 'center',
-    background: singleRepo
-      ? 'color-mix(in srgb, var(--vscode-foreground) 7%, var(--vscode-sideBar-background))'
-      : `color-mix(in srgb, ${color} 8%, var(--vscode-sideBar-background))`,
-    height: '26px',
-    boxSizing: 'border-box',
-    minWidth: 0,
-    borderBottom: '1px solid var(--vscode-panel-border)',
-    position: 'sticky', top: 0, zIndex: 1,
-  }),
-  repoCheckbox: {
-    margin: '0 0 0 6px',
-    flexShrink: 0,
-    accentColor: 'var(--vscode-button-background)',
-  } as React.CSSProperties,
-  headerMain: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '4px',
-    padding: '3px 8px 3px 4px',
-    cursor: 'pointer',
-    flex: 1,
-    fontSize: '11px',
-    fontWeight: 'bold' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: '0.05em',
-    color: 'var(--vscode-foreground)',
-    userSelect: 'none' as const,
-    minWidth: 0,
-  },
-  chevron: {
-    fontSize: '12px',
-    opacity: 0.7,
-    flexShrink: 0,
-  },
-  dot: (color: string): React.CSSProperties => ({
-    width: '8px',
-    height: '8px',
-    borderRadius: '50%',
-    background: color,
-    flexShrink: 0,
-  }),
-  name: {
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap' as const,
-    flexShrink: 10,
-    minWidth: '20px',
-  } as React.CSSProperties,
-  submoduleIcon: {
-    fontSize: '14px',
-    flexShrink: 0,
-    opacity: 0.75,
-    color: 'var(--vscode-foreground)',
-  } as React.CSSProperties,
-  /** `hovered` mirrors the Log panel's "selected row" badge look — solid background instead of the usual 20%-tint. */
-  branchBadge: (color: string, hovered = false): React.CSSProperties => ({
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '3px',
-    fontSize: '10px',
-    fontWeight: 600,
-    textTransform: 'none' as const,
-    letterSpacing: 0,
-    background: hovered ? color : `${color}33`,
-    color: hovered ? 'var(--vscode-editor-background)' : color,
-    border: `1px solid ${hovered ? color : `${color}88`}`,
-    borderRadius: '3px',
-    padding: '1px 5px',
-    flexShrink: 1,
-    minWidth: '0',
-    maxWidth: '160px',
-    marginLeft: '4px',
-    cursor: 'pointer',
-    overflow: 'hidden',
-  }),
-  branchName: {
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap' as const,
-    minWidth: 0,
-  } as React.CSSProperties,
-  rightGroup: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '1px',
-    marginLeft: 'auto',
-    flexShrink: 0,
-  } as React.CSSProperties,
-  countBadge: (hasSelected: boolean): React.CSSProperties => ({
-    background: hasSelected ? 'var(--vscode-badge-background)' : 'transparent',
-    color: hasSelected ? 'var(--vscode-badge-foreground)' : 'var(--vscode-foreground)',
-    borderRadius: '8px',
-    padding: hasSelected ? '1px 5px' : '0',
-    fontSize: '10px',
-    fontWeight: 'bold',
-    flexShrink: 0,
-    opacity: hasSelected ? 1 : 0.4,
-    minWidth: '18px',
-    textAlign: 'center',
-  }),
-  body: {
-    display: 'flex',
-    flexDirection: 'column' as const,
-  },
-  noChanges: {
-    padding: '12px 8px',
-    fontSize: '12px',
-    color: 'var(--vscode-foreground)',
-    opacity: 0.4,
-    textAlign: 'center' as const,
-  },
-};

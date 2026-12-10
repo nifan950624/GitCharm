@@ -17,6 +17,10 @@ declare const window: Window & { __INITIAL_CONFIG__?: { section?: string } };
 
 interface UiState { category?: string; target?: SettingsTarget; collapsed?: string[] }
 
+function openNativeSettingsHref(query: string): string {
+  return `command:workbench.action.openSettings?${encodeURIComponent(JSON.stringify([query]))}`;
+}
+
 function loadUiState(): UiState {
   return getVsCodeApi().getState<UiState>() ?? {};
 }
@@ -93,7 +97,7 @@ function App() {
         ? l10n.t('This setting can only be applied in User settings.')
         : undefined),
       categoryOf: key => categoryByKey.get(key) ?? 'GitCharm',
-      openNative: key => send({ type: 'SETTINGS_OPEN_NATIVE', key }),
+      openNativeHref: key => openNativeSettingsHref(`gitcharm.${key}`),
       copy: text => send({ type: 'SETTINGS_COPY', text }),
       repos: state.repos,
     };
@@ -168,12 +172,22 @@ function App() {
             {l10n.t('Workspace')}
           </button>
           <div className="gc-tabs-actions">
-            <button type="button" className="gc-icon-btn" title={l10n.t('Open Settings (JSON)')} aria-label={l10n.t('Open Settings (JSON)')} onClick={() => send({ type: 'SETTINGS_OPEN_JSON' })}>
+            <a
+              className="gc-icon-btn"
+              href={effectiveTarget === 'workspace' ? 'command:workbench.action.openWorkspaceSettingsFile' : 'command:workbench.action.openSettingsJson'}
+              title={l10n.t('Open Settings (JSON)')}
+              aria-label={l10n.t('Open Settings (JSON)')}
+            >
               <Codicon name="go-to-file" />
-            </button>
-            <button type="button" className="gc-icon-btn" title={l10n.t('Open in VS Code Settings')} aria-label={l10n.t('Open in VS Code Settings')} onClick={() => send({ type: 'SETTINGS_OPEN_NATIVE' })}>
+            </a>
+            <a
+              className="gc-icon-btn"
+              href={openNativeSettingsHref('@ext:nifan950624.gitcharm-plus')}
+              title={l10n.t('Open in VS Code Settings')}
+              aria-label={l10n.t('Open in VS Code Settings')}
+            >
               <Codicon name="settings" />
-            </button>
+            </a>
           </div>
         </div>
       </header>

@@ -159,9 +159,10 @@ body { background: var(--vscode-editor-background); color: var(--vscode-foregrou
 .gc-link:disabled { opacity: 0.5; cursor: default; }
 .gc-icon-btn {
   display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border-radius: 5px;
-  border: none; background: transparent; color: var(--vscode-icon-foreground, var(--vscode-foreground)); cursor: pointer; flex-shrink: 0;
+  border: none; background: transparent; color: var(--vscode-icon-foreground, var(--vscode-foreground)); text-decoration: none; cursor: pointer; flex-shrink: 0;
 }
-.gc-icon-btn:not(:disabled):hover { background: var(--vscode-toolbar-hoverBackground); }
+.gc-icon-btn:not(:disabled):hover { background: var(--vscode-toolbar-hoverBackground); color: var(--vscode-icon-foreground, var(--vscode-foreground)); }
+.gc-icon-btn:focus { outline: none; }
 .gc-icon-btn:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 .gc-icon-btn:disabled { opacity: 0.4; cursor: default; }
 .gc-inline { display: flex; align-items: center; gap: 6px; max-width: 500px; }
@@ -173,8 +174,8 @@ body { background: var(--vscode-editor-background); color: var(--vscode-foregrou
   background: var(--vscode-menu-background); color: var(--vscode-menu-foreground);
   border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, transparent)); box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0,0,0,0.36));
 }
-.gc-menu button { display: block; width: calc(100% - 8px); margin: 0 4px; padding: 0 22px; height: 24px; border: none; border-radius: 3px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
-.gc-menu button:hover:not(:disabled), .gc-menu button:focus-visible { background: var(--vscode-menu-selectionBackground); color: var(--vscode-menu-selectionForeground); outline: none; }
+.gc-menu button, .gc-menu a { display: block; width: calc(100% - 8px); margin: 0 4px; padding: 0 22px; height: 24px; line-height: 24px; border: none; border-radius: 3px; background: transparent; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.gc-menu button:hover:not(:disabled), .gc-menu button:focus-visible, .gc-menu a:hover, .gc-menu a:focus-visible { background: var(--vscode-menu-selectionBackground); color: var(--vscode-menu-selectionForeground); outline: none; }
 .gc-menu button:disabled { opacity: 0.4; cursor: default; }
 .gc-menu hr { border: none; border-top: 1px solid var(--vscode-menu-separatorBackground, rgba(128,128,128,0.35)); margin: 4px 0; }
 

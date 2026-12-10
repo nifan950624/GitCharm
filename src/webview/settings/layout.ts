@@ -69,7 +69,7 @@ export function getCategories(): CategoryDef[] {
       description: l10n.t('How the Commit Panel lists your changes, what its main buttons do, and which tabs it shows.'),
       keys: [
         'changesViewMode', 'defaultCommitAction', 'openCommitPanelOnConflictResolved',
-        'commitSignoff', 'commitPanel.subjectMaxLength', 'commitPanel.keepCommitMessage',
+        'commitSignoff', 'commitPanel.subjectMaxLength', 'commitPanel.keepCommitMessage', 'commitPanel.splitSearchExcludedFiles',
         'commitPanel.showShelfTab', 'commitPanel.showWorktreesTab', 'commitPanel.showPullRequestsTab', 'commitPanel.showIssuesTab',
         'commitPanel.showSyncTab', 'commitPanel.tabOrder', 'commitPanel.defaultTab', 'commitPanel.tabLabels',
         'commitPanel.showChangesBadge', 'commitPanel.showShelfBadge', 'commitPanel.showWorktreesBadge',
@@ -160,6 +160,7 @@ export function settingLabel(key: string): string {
     case 'pullRequests.defaultFilter': return l10n.t('Default filter');
     case 'pullRequests.autoRefreshInterval': return l10n.t('Auto-refresh (minutes)');
     case 'commitPanel.defaultTab': return l10n.t('Default tab');
+    case 'commitPanel.splitSearchExcludedFiles': return l10n.t('Split secondary changes');
     case 'commitPanel.tabLabels': return l10n.t('Tab names');
     case 'commitPanel.showChangesBadge': return l10n.t('Changes badge');
     case 'commitPanel.showSyncBadge': return l10n.t('Sync badge');

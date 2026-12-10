@@ -21,7 +21,7 @@ export interface RowContext {
   writeBlockedReason(key: string): string | undefined;
   /** The label of the category the setting is listed under, so the search also matches it. */
   categoryOf(key: string): string;
-  openNative(key: string): void;
+  openNativeHref(key: string): string;
   copy(text: string): void;
   repos: { name: string; color: string }[];
 }
@@ -63,7 +63,7 @@ export function RowHeader({ ctx, settingKey, label }: { ctx: RowContext; setting
           { label: l10n.t('Reset Setting'), disabled: !modified || blocked, onClick: () => ctx.reset(settingKey) },
           { label: l10n.t('Copy Setting ID'), onClick: () => ctx.copy(id), separatorBefore: true },
           { label: l10n.t('Copy Setting as JSON'), onClick: () => ctx.copy(`"${id}": ${JSON.stringify(ctx.get(settingKey), null, 2)}`) },
-          { label: l10n.t('Show in VS Code Settings'), onClick: () => ctx.openNative(settingKey), separatorBefore: true },
+          { label: l10n.t('Show in VS Code Settings'), href: ctx.openNativeHref(settingKey), separatorBefore: true },
         ]}
       />
       <div className="gc-row-title" title={id}>

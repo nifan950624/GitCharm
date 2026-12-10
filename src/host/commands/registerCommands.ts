@@ -122,6 +122,13 @@ export function registerCommands(
       commitPanel.setHideReposWithoutChanges(true);
     }),
 
+    vscode.commands.registerCommand('gitcharm.enableSplitSearchExcluded', () => {
+      void commitPanel.setSplitSearchExcludedFiles(true);
+    }),
+    vscode.commands.registerCommand('gitcharm.disableSplitSearchExcluded', () => {
+      void commitPanel.setSplitSearchExcludedFiles(false);
+    }),
+
     vscode.commands.registerCommand('gitcharm.openMergeEditor', async (uri?: vscode.Uri) => {
       // Invoked from the editor context menu VS Code passes the file's URI; from the
       // Command Palette it passes nothing, so fall back to the active editor.
@@ -273,7 +280,7 @@ export function registerCommands(
 
     vscode.commands.registerCommand('gitcharm.openSettings', (section?: string) => {
       if (!extensionUri || !manager || !integrations) {
-        void vscode.commands.executeCommand('workbench.action.openSettings', '@ext:nifan950624.gitcharm');
+        void vscode.commands.executeCommand('workbench.action.openSettings', '@ext:nifan950624.gitcharm-plus');
         return;
       }
       // Menu contributions pass their context (a view item, a URI…) as first argument: only a string is a section.

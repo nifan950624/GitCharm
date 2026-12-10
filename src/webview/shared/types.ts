@@ -96,6 +96,8 @@ export interface FileStatus {
   unstaged: boolean;
   /** Shown while Amend is on. The path has no working-tree change of its own. */
   amendOnly?: boolean;
+  /** True when the file matches VS Code's `search.exclude` and split-excluded is enabled. */
+  searchExcluded?: boolean;
 }
 
 export interface DiffLine {
