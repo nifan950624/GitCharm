@@ -2,7 +2,7 @@
   "name": "gitcharm-plus",
   "displayName": "GitCharm Plus",
   "description": "%extension.description%",
-  "version": "0.10.7",
+  "version": "0.10.8",
   "publisher": "nifan950624",
   "license": "GPL-3.0-only",
   "repository": {
@@ -224,7 +224,7 @@
         "command": "gitcharm.checkOrphanBranches",
         "title": "%command.checkOrphanBranches.title%",
         "category": "GitCharm Plus",
-        "icon": "$(cloud-offline)"
+        "icon": "$(debug-disconnect)"
       },
       {
         "command": "gitcharm.syncAll",

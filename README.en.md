@@ -139,7 +139,7 @@ Supports **GitHub, GitLab, Bitbucket Cloud, Gitea/Forgejo, Azure DevOps, and Azu
 
 - Nested repositories and submodules are discovered automatically. Depth and ignored directories are configurable.
 - Commit, sync, and branch actions apply to every repository.
-- Each repository has its own color in the graph and the commit panel. One click filters the log to a single repository.
+- Each repository has its own color in the commit panel and log tabs. The Log Panel selects the first repository by default and switches between repositories from the top tab bar.
 - Repositories you do not need can be hidden, remembered per workspace.
 
 ### 🧰 Also included
@@ -149,7 +149,7 @@ Supports **GitHub, GitLab, Bitbucket Cloud, Gitea/Forgejo, Azure DevOps, and Azu
 - **Status bar Git menu**: fetch, pull, push, and sync every repository at once, and manage branches, tags, and remotes per repository.
 - **Git profiles**: switch the identity used for commits (`user.name` / `user.email`) per workspace.
 - **Git annotations**: an inline blame column and end-of-line ghost text, linked to the log.
-- **Conflicts**: resolved in VS Code's 3-way merge editor.
+- **Conflicts**: conflicted files are pinned in a highlighted **Merge Conflicts** partition, resolved in VS Code's 3-way merge editor, and can be marked as resolved directly.
 - **Compare a directory or file**: in the Explorer or the editor, right-click a file or folder, open **GitCharm Plus**, and choose **Compare Directory or File…**. The clicked path stays on the working tree; the other side is a branch and a path.
 - **Protected branches**: committing or pushing to one asks first; a force push is refused.
 - **Branches that lost their remote**: you are notified when a local branch's remote is deleted.

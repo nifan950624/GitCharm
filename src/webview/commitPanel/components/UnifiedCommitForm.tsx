@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { RepoMeta, RepoStatus } from '../../shared/types';
 import type { CommitAction } from '../../../host/types/messages';
 import { Codicon } from '../../shared/Codicon';
@@ -493,7 +494,7 @@ export function UnifiedCommitForm({
         );
       })()}
 
-      {ctxMenu && (
+      {ctxMenu && createPortal(
         <div ref={ctxMenuRef} style={{ ...styles.ctxMenu, top: ctxMenu.y, left: ctxMenu.x, transform: 'translateY(-100%)' }}>
           <div className="gs-ctx-item" style={styles.ctxItem} onMouseDown={e => { e.preventDefault(); ctxCut(); }}>
             <Codicon name="screen-cut" style={styles.ctxItemIcon} />{l10n.t('Cut')}
@@ -504,7 +505,8 @@ export function UnifiedCommitForm({
           <div className="gs-ctx-item" style={styles.ctxItem} onMouseDown={e => { e.preventDefault(); ctxPaste(); }}>
             <Codicon name="clippy" style={styles.ctxItemIcon} />{l10n.t('Paste')}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       <div style={styles.actionsRow}>

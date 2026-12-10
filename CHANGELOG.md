@@ -2,6 +2,21 @@
 
 All notable changes to GitCharm are documented in this file.
 
+## v0.10.8
+
+### ✨ New Features
+- Conflicted files during a merge or rebase are pinned into a highlighted **Merge Conflicts** partition at the top of Simplified, Changelists, and VS Code views with **Mark as Resolved** actions; continuing a rebase checks for leftover conflict markers and auto-stages resolved conflicts
+- Local checked-out branches in the Log Panel sidebar show uncommitted change counts alongside upstream ahead/behind counters (`↑N` / `↓N`)
+
+### 🐛 Bug Fixes
+- Continuing, skipping, or aborting a rebase now checks exit codes strictly with `GIT_EDITOR=true` so stdout-only conflict or merge errors are surfaced instead of silently swallowed
+- Context menus and filter popovers across the Log Panel and Commit Panel render in body-level portals so they are no longer clipped by overflow containers or obscured by the commit graph
+- Fixed missing/broken codicons (`cloud-offline` and `loading~spin`), improved file icon theme loading and dynamic theme refresh (including undocked Commit Panel), added miniprogram and GeoJSON file icon mappings (`wxml`, `wxss`, `wxs`, `axml`, `acss`, `ttml`, `ttss`, `qml`, `qss`, `swan`, `sjs`, `geojson`), and added automatic Codicon fallback if a themed icon fails to load
+- Fixed duplicate React key collisions in the Log Panel commit list when commits share a hash across repositories
+
+### 🔧 Other
+- Removed the **All** repository tab and redundant repository dots from the Log Panel; multi-repository workspaces now default to the first repository tab and scope branch/tag filter pickers to the active repository
+
 ## v0.10.7
 
 ### ✨ New Features

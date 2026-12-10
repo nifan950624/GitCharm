@@ -29,10 +29,8 @@ interface Props {
   /** The commit array currently on screen. Differs from `layout.source` for the frame before the graph is applied. */
   sourceCommits: GraphLayout['source'];
   selectedHash: string | null;
-  repoColors: Record<string, string>;
   repos: RepoMeta[];
   branches: BranchInfo[];
-  activeRepoId?: string | null;
   currentBranchByRepo: Record<string, string>;
   headHashByRepo: Record<string, string>;
   onSelect: (commit: LaidOutCommit) => void;
@@ -60,21 +58,7 @@ interface Props {
   commitLimitReached?: number | null;
 }
 
-interface RepoBlock {
-  repoId: string;
-  name: string;
-  color: string;
-  startRow: number;
-  rowCount: number;
-}
-
 const ALL_COLUMNS: LogColumns = { graph: true, author: true, avatar: true, date: true, hash: true, refs: true };
-
-const REPO_LABEL_WIDTH = 6;
-const REPO_LABEL_WIDTH_EXPANDED = 110;
-/** Visual gap painted between repo blocks in multi-repo view. Purely cosmetic — an
- * overlay drawn over the row boundary, not a real gap in row height/virtualization. */
-const BLOCK_GAP = 4;
 
 function generateId() {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -197,7 +181,7 @@ const DRAG_SCROLL_STEP = 8;
 /** Identifies a row across repos — the same hash can show up in several. */
 const commitKey = (c: { hash: string; repoId: string }) => `${c.hash}:${c.repoId}`;
 
-export function CommitList({ layout, sourceCommits, selectedHash, repoColors: _repoColors, repos, branches, activeRepoId, currentBranchByRepo, headHashByRepo, onSelect, onOpenHistoryFile, onMultiSelectionChange, onLoadMore, hasMore, storeHasMore, loading, backgroundLoading, scrollTarget, onScrollTargetHandled, activeProfile, emptyState, compareSideLabels, hideDate, columns = ALL_COLUMNS, commitLimitReached }: Props) {
+export function CommitList({ layout, sourceCommits, selectedHash, repos, branches, currentBranchByRepo, headHashByRepo, onSelect, onOpenHistoryFile, onMultiSelectionChange, onLoadMore, hasMore, storeHasMore, loading, backgroundLoading, scrollTarget, onScrollTargetHandled, activeProfile, emptyState, compareSideLabels, hideDate, columns = ALL_COLUMNS, commitLimitReached }: Props) {
   const { commits, segments, refColors } = layout;
   // Show History on one file. A plain click on the subject opens that file's diff.
   const fileHistory = useLogStore(s => !!s.commitFilters.path && s.commitFilters.pathFollow);
@@ -251,7 +235,6 @@ export function CommitList({ layout, sourceCommits, selectedHash, repoColors: _r
     document.head.appendChild(s);
   }, []);
 
-  const [expandedRepos, setExpandedRepos] = useState<Set<string>>(new Set());
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<{ commit: LaidOutCommit; x: number; y: number; multiSelected: LaidOutCommit[] } | null>(null);
   const [branchMenu, setBranchMenu] = useState<{ repoId: string; group: RefGroup; x: number; y: number } | null>(null);
@@ -353,32 +336,6 @@ export function CommitList({ layout, sourceCommits, selectedHash, repoColors: _r
   }, [dateFormat]);
   const dateMeasureRef = useRef<HTMLDivElement>(null);
   const [dateWidth, setDateWidth] = useState<number | undefined>(undefined);
-
-  const repoMeta = useMemo(() => {
-    const map: Record<string, RepoMeta> = {};
-    repos.forEach(r => { map[r.id] = r; });
-    return map;
-  }, [repos]);
-
-  const multiRepo = repos.length > 1 && !activeRepoId;
-
-  const repoBlocks = useMemo((): RepoBlock[] => {
-    if (!multiRepo || commits.length === 0) return [];
-    const blocks: RepoBlock[] = [];
-    let cur: RepoBlock | null = null;
-    for (let i = 0; i < commits.length; i++) {
-      const c = commits[i];
-      const meta = repoMeta[c.repoId];
-      if (!cur || cur.repoId !== c.repoId) {
-        cur = { repoId: c.repoId, name: meta?.name ?? c.repoId, color: meta?.color ?? '#888', startRow: i, rowCount: 1 };
-        blocks.push(cur);
-      } else {
-        cur.rowCount++;
-      }
-    }
-    return blocks;
-  }, [commits, repoMeta, multiRepo]);
-
 
   const virtualizer = useVirtualizer({
     count: commits.length,
@@ -531,18 +488,6 @@ export function CommitList({ layout, sourceCommits, selectedHash, repoColors: _r
     }
   }, [scrollTarget, commits, hasMore, loading, showSkeleton, scrollToIndexExact, layout.source, sourceCommits, containerHeight, selectedHash, onSelect]);
 
-  const anyExpanded = expandedRepos.size > 0;
-  const labelColWidth = multiRepo ? (anyExpanded ? REPO_LABEL_WIDTH_EXPANDED + 6 : REPO_LABEL_WIDTH + 8) : 0;
-
-
-  function toggleRepo(repoId: string) {
-    setExpandedRepos(prev => {
-      const next = new Set(prev);
-      if (next.has(repoId)) next.delete(repoId); else next.add(repoId);
-      return next;
-    });
-  }
-
   // Keyboard navigation: Up/Down/PageUp/PageDown/Home/End move the single selection through
   // the loaded commits, same as a click would — always through onSelect, so main.tsx stays
   // the single writer of the store's selectedCommit. Scrolls the new row into view only when
@@ -659,32 +604,6 @@ export function CommitList({ layout, sourceCommits, selectedHash, repoColors: _r
       </div>
       <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
 
-        {/* Repo label strips — inset by BLOCK_GAP/2 top and bottom (except at the very
-            start/end of the list) so consecutive blocks don't touch, matching the pre-#41
-            gap. Rows themselves stay exactly ROW_HEIGHT; only this cosmetic strip shrinks,
-            so virtualization/anchor math is untouched. */}
-        {multiRepo && repoBlocks.map((block, i) => {
-          const hasGapBefore = i > 0;
-          const hasGapAfter = i < repoBlocks.length - 1;
-          const topPx = block.startRow * ROW_HEIGHT + (hasGapBefore ? BLOCK_GAP / 2 : 0);
-          const bottomPx = (block.startRow + block.rowCount) * ROW_HEIGHT - (hasGapAfter ? BLOCK_GAP / 2 : 0);
-          const heightPx = bottomPx - topPx;
-          const expanded = expandedRepos.has(block.repoId);
-          return (
-            <div
-              key={`strip-${block.repoId}-${block.startRow}`}
-              style={styles.repoStrip(topPx, heightPx, block.color, expanded)}
-              onClick={() => toggleRepo(block.repoId)}
-              title={block.name}
-            >
-              <span style={styles.repoStripBar(block.color)} />
-              {expanded && (
-                <span style={styles.repoStripName}>{block.name}</span>
-              )}
-            </div>
-          );
-        })}
-
         {/* Graph overlay SVG — single SVG covering the entire virtual height */}
         {showGraph && (
           <GraphOverlay
@@ -692,7 +611,6 @@ export function CommitList({ layout, sourceCommits, selectedHash, repoColors: _r
             visibleRows={items}
             totalHeight={virtualizer.getTotalSize()}
             graphWidth={graphWidth}
-            offsetX={labelColWidth}
           />
         )}
 
@@ -708,12 +626,12 @@ export function CommitList({ layout, sourceCommits, selectedHash, repoColors: _r
           // Snap to the nearest LANE_WIDTH boundary so adjacent rows with near-identical
           // graph widths align rather than showing a few-pixel stagger.
           const textStart = showGraph
-            ? Math.ceil(rawTextStart / LANE_WIDTH) * LANE_WIDTH + labelColWidth
-            : labelColWidth + 8;
+            ? Math.ceil(rawTextStart / LANE_WIDTH) * LANE_WIDTH
+            : 8;
 
           return (
             <div
-              key={commit.hash}
+              key={commitKey(commit)}
               style={{ ...styles.row(vrow.start, isSelected, isMultiSelected, hoveredIndex === vrow.index, !isSelected && contextMenu?.commit.hash === commit.hash && contextMenu?.commit.repoId === commit.repoId), paddingLeft: textStart }}
               onMouseEnter={(e) => {
                 if (isHoverSuppressed()) return;
@@ -835,7 +753,6 @@ export function CommitList({ layout, sourceCommits, selectedHash, repoColors: _r
                   commit={commit}
                   isSelected={isSelected}
                   graphWidth={graphWidth}
-                  offsetX={labelColWidth}
                 />
               )}
 
@@ -859,7 +776,7 @@ export function CommitList({ layout, sourceCommits, selectedHash, repoColors: _r
                   ...allGroups.filter(g => !(headAndRemoteHead && g === remoteHeadGroup)),
                 ];
 
-                const refsSpace = containerWidth - labelColWidth - 340;
+                const refsSpace = containerWidth - 340;
                 const MAX = refsSpace < 130 ? 0 : refsSpace < 220 ? 1 : 2;
                 const visible = displayItems.slice(0, MAX);
                 const overflow = displayItems.slice(MAX);
@@ -1399,14 +1316,14 @@ function CommitContextMenu({ commit, x, y, multiSelected, allCommits, currentBra
   }, [onClose]);
 
   // Smart repositioning: open upward if not enough space below; scroll as last resort
-  const [menuPos, setMenuPos] = useState<{ left: number; top: number; maxHeight?: number }>({ left: x, top: y });
+  const [menuPos, setMenuPos] = useState<{ left: number; top: number; maxHeight?: number; ready: boolean }>({ left: x, top: y, ready: false });
   useLayoutEffect(() => {
     if (!menuRef.current) return;
     const rect = menuRef.current.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const margin = 4;
-    const left = rect.right > vw ? Math.max(margin, x - (rect.right - vw) - margin) : x;
+    const left = Math.max(margin, Math.min(x, vw - rect.width - margin));
     let top = y;
     let maxHeight: number | undefined;
     if (y + rect.height + margin > vh) {
@@ -1418,8 +1335,18 @@ function CommitContextMenu({ commit, x, y, multiSelected, allCommits, currentBra
         maxHeight = vh - margin * 2;
       }
     }
-    setMenuPos({ left, top, maxHeight });
-  }, []);
+    setMenuPos({ left, top, maxHeight, ready: true });
+  }, [x, y]);
+
+  const portalMenu = (content: React.ReactNode) => createPortal(
+    <>
+      <div style={ctxStyles.backdrop} onClick={onClose} />
+      <div ref={menuRef} style={ctxStyles.menu(menuPos.left, menuPos.top, menuPos.maxHeight, menuPos.ready)} onContextMenu={e => e.preventDefault()}>
+        {content}
+      </div>
+    </>,
+    document.body,
+  );
 
   const isMulti = multiSelected.length > 1 && multiSelected.every(c => c.repoId === multiSelected[0].repoId);
   const allUnpushed = isMulti && multiSelected.every(c => c.unpushed);
@@ -1437,16 +1364,11 @@ function CommitContextMenu({ commit, x, y, multiSelected, allCommits, currentBra
   }
 
   if (commit.isWorkingTree) {
-    return (
-      <>
-        <div style={ctxStyles.backdrop} onClick={onClose} />
-        <div ref={menuRef} style={ctxStyles.menu(menuPos.left, menuPos.top, menuPos.maxHeight)}>
-          <div data-ctx-item="" style={ctxStyles.item} onClick={() => send({ type: 'LOG_SHOW_IN_COMMIT_PANEL' })}>
-            <Codicon name="git-commit" style={ctxStyles.icon} />
-            <span>{l10n.t('Show in Commit Panel')}</span>
-          </div>
-        </div>
-      </>
+    return portalMenu(
+      <div data-ctx-item="" style={ctxStyles.item} onClick={() => send({ type: 'LOG_SHOW_IN_COMMIT_PANEL' })}>
+        <Codicon name="git-commit" style={ctxStyles.icon} />
+        <span>{l10n.t('Show in Commit Panel')}</span>
+      </div>
     );
   }
 
@@ -1468,76 +1390,65 @@ function CommitContextMenu({ commit, x, y, multiSelected, allCommits, currentBra
 
   // Several repos: every action other than viewing works on one repo
   if (multiSelected.length > 1 && !isMulti) {
-    return (
+    return portalMenu(
       <>
-        <div style={ctxStyles.backdrop} onClick={onClose} />
-        <div ref={menuRef} style={ctxStyles.menu(menuPos.left, menuPos.top, menuPos.maxHeight)}>
-          <div style={ctxStyles.header}>
-            {l10n.t('{0} commits selected in {1} repositories', multiSelected.length, new Set(multiSelected.map(c => c.repoId)).size)}
-          </div>
-          <div style={ctxStyles.separator} />
-          {viewCombinedDiffItem}
+        <div style={ctxStyles.header}>
+          {l10n.t('{0} commits selected in {1} repositories', multiSelected.length, new Set(multiSelected.map(c => c.repoId)).size)}
         </div>
+        <div style={ctxStyles.separator} />
+        {viewCombinedDiffItem}
       </>
     );
   }
 
   if (isMulti) {
-    return (
+    return portalMenu(
       <>
-        <div style={ctxStyles.backdrop} onClick={onClose} />
-        <div ref={menuRef} style={ctxStyles.menu(menuPos.left, menuPos.top, menuPos.maxHeight)}>
-          <div style={ctxStyles.header}>{plural(multiSelected.length, l10n.t('1 commit selected'), l10n.t('{0} commits selected', multiSelected.length))}</div>
-          <div style={ctxStyles.separator} />
-          {viewCombinedDiffItem}
-          <>
-              <div style={ctxStyles.separator} />
-              <div data-ctx-item="" style={ctxStyles.item} onClick={() => send({ type: 'LOG_CREATE_PATCH_MULTI', requestId: generateId(), repoId, hashes: multiSelected.map(c => c.hash) })}>
-                <Codicon name="diff" style={ctxStyles.icon} />
-                <span>{l10n.t('Create Patch...')}</span>
-              </div>
-              <div data-ctx-item="" style={ctxStyles.item} onClick={() => send({ type: 'LOG_CHERRY_PICK_MULTI', requestId: generateId(), repoId, hashes: sortedOldestFirst.map(c => c.hash) })}>
-                <Codicon name="git-commit" style={ctxStyles.icon} />
-                <span>{l10n.t('Cherry-Pick All')}</span>
-              </div>
-              <div style={ctxStyles.separator} />
-              <div style={ctxStyles.itemDisabled}>
-                <Codicon name="history" style={ctxStyles.icon} />
-                <span>{l10n.t('Reset Current Branch to Here')}</span>
-              </div>
-              <div data-ctx-item="" style={ctxStyles.item} onClick={() => send({ type: 'LOG_REVERT_COMMITS', requestId: generateId(), repoId, hashes: sortedNewestFirst.map(c => c.hash) })}>
-                <Codicon name="discard" style={ctxStyles.icon} />
-                <span>{l10n.t('Revert Commits')}</span>
-              </div>
-              {allUnpushed && (
-                <>
-                  <div style={ctxStyles.separator} />
-                  <div
-                    data-ctx-item="" style={{ ...ctxStyles.item, color: 'var(--vscode-errorForeground)' }}
-                    onClick={() => send({ type: 'LOG_DROP_COMMITS', requestId: generateId(), repoId, hashes: multiSelected.map(c => c.hash) })}
-                  >
-                    <Codicon name="trash" style={ctxStyles.icon} />
-                    <span>{l10n.t('Drop Commits')}</span>
-                  </div>
-                  <div data-ctx-item="" style={ctxStyles.item} onClick={() => onSquash(multiSelected)}>
-                    <Codicon name="fold-down" style={ctxStyles.icon} />
-                    <span>{plural(multiSelected.length, l10n.t('Squash 1 Commit...'), l10n.t('Squash {0} Commits...', multiSelected.length))}</span>
-                  </div>
-                </>
-              )}
-          </>
-        </div>
+        <div style={ctxStyles.header}>{plural(multiSelected.length, l10n.t('1 commit selected'), l10n.t('{0} commits selected', multiSelected.length))}</div>
+        <div style={ctxStyles.separator} />
+        {viewCombinedDiffItem}
+        <>
+            <div style={ctxStyles.separator} />
+            <div data-ctx-item="" style={ctxStyles.item} onClick={() => send({ type: 'LOG_CREATE_PATCH_MULTI', requestId: generateId(), repoId, hashes: multiSelected.map(c => c.hash) })}>
+              <Codicon name="diff" style={ctxStyles.icon} />
+              <span>{l10n.t('Create Patch...')}</span>
+            </div>
+            <div data-ctx-item="" style={ctxStyles.item} onClick={() => send({ type: 'LOG_CHERRY_PICK_MULTI', requestId: generateId(), repoId, hashes: sortedOldestFirst.map(c => c.hash) })}>
+              <Codicon name="git-commit" style={ctxStyles.icon} />
+              <span>{l10n.t('Cherry-Pick All')}</span>
+            </div>
+            <div style={ctxStyles.separator} />
+            <div style={ctxStyles.itemDisabled}>
+              <Codicon name="history" style={ctxStyles.icon} />
+              <span>{l10n.t('Reset Current Branch to Here')}</span>
+            </div>
+            <div data-ctx-item="" style={ctxStyles.item} onClick={() => send({ type: 'LOG_REVERT_COMMITS', requestId: generateId(), repoId, hashes: sortedNewestFirst.map(c => c.hash) })}>
+              <Codicon name="discard" style={ctxStyles.icon} />
+              <span>{l10n.t('Revert Commits')}</span>
+            </div>
+            {allUnpushed && (
+              <>
+                <div style={ctxStyles.separator} />
+                <div
+                  data-ctx-item="" style={{ ...ctxStyles.item, color: 'var(--vscode-errorForeground)' }}
+                  onClick={() => send({ type: 'LOG_DROP_COMMITS', requestId: generateId(), repoId, hashes: multiSelected.map(c => c.hash) })}
+                >
+                  <Codicon name="trash" style={ctxStyles.icon} />
+                  <span>{l10n.t('Drop Commits')}</span>
+                </div>
+                <div data-ctx-item="" style={ctxStyles.item} onClick={() => onSquash(multiSelected)}>
+                  <Codicon name="fold-down" style={ctxStyles.icon} />
+                  <span>{plural(multiSelected.length, l10n.t('Squash 1 Commit...'), l10n.t('Squash {0} Commits...', multiSelected.length))}</span>
+                </div>
+              </>
+            )}
+        </>
       </>
     );
   }
 
-  return (
+  return portalMenu(
     <>
-      <div style={ctxStyles.backdrop} onClick={onClose} />
-      <div
-        ref={menuRef}
-        style={ctxStyles.menu(menuPos.left, menuPos.top, menuPos.maxHeight)}
-      >
         <div data-ctx-item="" style={ctxStyles.item} onClick={copyHash}>
           <Codicon name="copy" style={ctxStyles.icon} />
           <span>{l10n.t('Copy Revision Number')}</span>
@@ -1810,8 +1721,6 @@ function CommitContextMenu({ commit, x, y, multiSelected, allCommits, currentBra
               </>
             )}
           </>
-
-      </div>
     </>
   );
 }
@@ -1820,13 +1729,14 @@ const ctxStyles = {
   backdrop: {
     position: 'fixed' as const,
     inset: 0,
-    zIndex: 200,
+    zIndex: 9998,
   },
-  menu: (x: number, y: number, maxHeight?: number): React.CSSProperties => ({
+  menu: (x: number, y: number, maxHeight?: number, ready = true): React.CSSProperties => ({
     position: 'fixed' as const,
     left: x,
     top: y,
-    zIndex: 201,
+    zIndex: 9999,
+    visibility: ready ? 'visible' : 'hidden',
     background: 'var(--vscode-menu-background)',
     border: '1px solid var(--vscode-menu-border)',
     borderRadius: '4px',
@@ -2027,47 +1937,6 @@ const styles = {
     background: 'var(--vscode-editor-background)',
     outline: 'none',
   },
-  repoStrip: (top: number, height: number, color: string, expanded: boolean): React.CSSProperties => ({
-    position: 'absolute',
-    top,
-    left: 0,
-    width: expanded ? REPO_LABEL_WIDTH_EXPANDED : REPO_LABEL_WIDTH,
-    height,
-    display: 'flex',
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    cursor: 'pointer',
-    zIndex: 3,
-    userSelect: 'none' as const,
-    overflow: 'hidden',
-    borderRadius: expanded ? '0 3px 3px 0' : '0',
-    background: expanded ? `${color}22` : 'transparent',
-    border: expanded ? `1px solid ${color}55` : 'none',
-    borderLeft: 'none',
-    transition: 'width 0.15s ease, background 0.1s',
-  }),
-  repoStripBar: (color: string): React.CSSProperties => ({
-    width: REPO_LABEL_WIDTH,
-    minWidth: REPO_LABEL_WIDTH,
-    height: '100%',
-    background: color,
-    opacity: 0.85,
-    flexShrink: 0,
-  }),
-  repoStripName: {
-    fontSize: '10px',
-    fontWeight: 'bold' as const,
-    textTransform: 'uppercase' as const,
-    letterSpacing: '0.06em',
-    color: 'var(--vscode-foreground)',
-    opacity: 0.8,
-    whiteSpace: 'nowrap' as const,
-    padding: '0 6px',
-    display: 'block',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis' as const,
-    lineHeight: `${ROW_HEIGHT}px`,
-  } as React.CSSProperties,
   row: (top: number, selected: boolean, multiSelected = false, hovered = false, ctxActive = false): React.CSSProperties => ({
     position: 'absolute' as const,
     top,
@@ -2092,26 +1961,6 @@ const styles = {
     color: selected ? 'var(--vscode-list-activeSelectionForeground)' : 'var(--vscode-foreground)',
     fontSize: '12px',
   }),
-  refsMeasureRow: (labelColWidth: number): React.CSSProperties => ({
-    position: 'absolute',
-    visibility: 'hidden',
-    pointerEvents: 'none',
-    display: 'flex',
-    alignItems: 'center',
-    gap: '4px',
-    paddingRight: '8px',
-    left: labelColWidth,
-    right: 0,
-    height: 0,
-    overflow: 'hidden',
-  }),
-  refsMeasureFixed: {
-    // Represents graph SVG + meta columns — fixed placeholder so refs gets compressed realistically.
-    // 60px graph estimate + 180px meta estimate + some gap.
-    flex: '1 3 0',
-    minWidth: '300px',
-    maxWidth: '500px',
-  } as React.CSSProperties,
   info: {
     flex: '1 1 auto',
     display: 'flex',

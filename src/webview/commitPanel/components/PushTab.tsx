@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { formatListDate } from '../../shared/dateUtils';
 import type { UnpushedCommit } from '../../shared/msgTypes';
 import type { RepoStatus, RepoMeta } from '../../shared/types';
@@ -222,7 +223,7 @@ function CommitContextMenu({ state, onSquash, onDropCommits, onRevertCommits, on
 
   const wrap = (fn: () => void) => () => { fn(); onClose(); };
 
-  return (
+  return createPortal(
     <div ref={ref} style={{ ...ctxStyles.menu, left: pos.x, top: pos.y, ...(pos.maxHeight ? { maxHeight: pos.maxHeight, overflowY: 'auto' } : {}) }} onContextMenu={e => e.preventDefault()}>
       {n === 1 && (
         <>
@@ -251,7 +252,8 @@ function CommitContextMenu({ state, onSquash, onDropCommits, onRevertCommits, on
           <MenuItem icon="fold" label={l10n.t('Squash {0} commits…', n)} onClick={wrap(onSquash)} />
         </>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -8,9 +8,17 @@ interface Props {
 }
 
 export function Codicon({ name, style, title, className }: Props) {
+  const spin = name.endsWith('~spin');
+  const iconName = spin ? name.slice(0, -5) : name;
+  const classes = [
+    'codicon',
+    `codicon-${iconName}`,
+    ...(spin ? ['codicon-modifier-spin'] : []),
+    ...(className ? [className] : []),
+  ].join(' ');
   return (
     <i
-      className={`codicon codicon-${name}${className ? ` ${className}` : ''}`}
+      className={classes}
       style={style}
       title={title}
       aria-hidden="true"

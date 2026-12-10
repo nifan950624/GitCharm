@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { IconThemeData } from '../../host/types/messages';
 import { Codicon } from './Codicon';
 
@@ -29,15 +29,20 @@ const EXT_TO_LANG: Record<string, string> = {
   proto: 'proto3',
   ps1: 'powershell', psm1: 'powershell',
   bat: 'bat', cmd: 'bat',
+  wxml: 'html', wxss: 'css', wxs: 'javascript',
+  axml: 'html', acss: 'css', ttml: 'html', ttss: 'css',
+  qml: 'html', qss: 'css', swan: 'html', sjs: 'javascript',
+  geojson: 'json',
 };
 
 // Fallback codicon map when no icon theme is active
 const EXT_CODICONS: Record<string, string> = {
   ts: 'symbol-variable', tsx: 'symbol-variable', js: 'symbol-variable', jsx: 'symbol-variable',
-  json: 'json', jsonc: 'json',
+  wxs: 'symbol-variable', sjs: 'symbol-variable',
+  json: 'json', jsonc: 'json', geojson: 'json',
   md: 'markdown', mdx: 'markdown',
-  html: 'symbol-method', htm: 'symbol-method',
-  css: 'symbol-color', scss: 'symbol-color', less: 'symbol-color',
+  html: 'symbol-method', htm: 'symbol-method', wxml: 'symbol-method', axml: 'symbol-method', ttml: 'symbol-method', swan: 'symbol-method',
+  css: 'symbol-color', scss: 'symbol-color', less: 'symbol-color', wxss: 'symbol-color', acss: 'symbol-color', ttss: 'symbol-color', qss: 'symbol-color',
   svg: 'symbol-color', png: 'symbol-color', jpg: 'symbol-color', jpeg: 'symbol-color',
   py: 'symbol-namespace', rb: 'symbol-namespace', go: 'symbol-namespace', rs: 'symbol-namespace',
   java: 'symbol-namespace', kt: 'symbol-namespace', swift: 'symbol-namespace', cs: 'symbol-namespace',
@@ -112,19 +117,28 @@ export function FileIcon({ name, isFolder = false, isOpen = false, theme, size =
     if (theme) ensureFontInjected(theme);
   }, [theme?.fontId, theme?.fontFaceUri]);
 
+  const iconName = theme && theme.type !== 'none' ? resolveIconName(theme, name, isFolder, isOpen) : null;
+  const svgUri = theme?.type === 'svg' && iconName ? theme.svgMap?.[iconName] : undefined;
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+
   const base: React.CSSProperties = { flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', ...style };
 
   if (!theme || theme.type === 'none') {
     return <Codicon name={fallbackCodicon(name, isFolder, isOpen)} style={{ fontSize: `${size}px`, opacity: 0.75, ...base }} />;
   }
 
-  const iconName = resolveIconName(theme, name, isFolder, isOpen);
-
-  if (theme.type === 'svg' && iconName) {
-    const uri = theme.svgMap?.[iconName];
-    if (uri) {
-      return <img key={uri} src={uri} width={size} height={size} style={{ ...base, objectFit: 'contain' }} aria-hidden />;
-    }
+  if (svgUri && failedUri !== svgUri) {
+    return (
+      <img
+        key={svgUri}
+        src={svgUri}
+        width={size}
+        height={size}
+        style={{ ...base, objectFit: 'contain' }}
+        onError={() => setFailedUri(svgUri)}
+        aria-hidden
+      />
+    );
   }
 
   if (theme.type === 'font' && iconName) {

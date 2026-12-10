@@ -1,4 +1,5 @@
 import React, { useState, useRef, useLayoutEffect, useEffect, useCallback, useMemo, forwardRef } from 'react';
+import { createPortal } from 'react-dom';
 import { ScrollArea } from '../../shared/ScrollArea';
 import type { BranchInfo, RepoMeta, TagInfo } from '../../shared/types';
 import { isPrimaryBranch } from '../../shared/branchUtils';
@@ -7,12 +8,12 @@ import { Codicon } from '../../shared/Codicon';
 import { focusOnHover, handleTreeNavKeyDown } from '../../shared/keyboardNav';
 import * as l10n from '@vscode/l10n';
 import { isImeComposing } from '../../shared/ime';
-import { RepoDots, type RepoDotInfo } from '../../shared/RepoDots';
 
 interface Props {
   repos: RepoMeta[];
   branches: BranchInfo[];
   tags: TagInfo[];
+  workingTreeCounts?: Record<string, number>;
   filter: string;
   selectedBranchFilter: string;
   activeRepoId?: string | null;
@@ -163,13 +164,18 @@ function collectFolderPaths<T>(node: BranchTreeFolder<T>, out: string[] = []): s
   return out;
 }
 
-// The repos a folder's dots should reflect: the union of every repo any branch/tag nested
-// under it (at any depth) belongs to.
-function collectRepoIds<T>(node: BranchTreeFolder<T>, getRepoIds: (leaf: T) => string[]): string[] {
-  const ids = new Set<string>();
-  for (const leaf of node.leaves) for (const id of getRepoIds(leaf)) ids.add(id);
-  for (const folder of node.folders) for (const id of collectRepoIds(folder, getRepoIds)) ids.add(id);
-  return Array.from(ids);
+// Combined ahead/behind counts across every repository holding this branch.
+function sumMergedAheadBehind(merged: MergedBranch): { ahead: number; behind: number } | undefined {
+  let ahead = 0;
+  let behind = 0;
+  let found = false;
+  for (const inst of merged.instances) {
+    if (!inst.aheadBehind) continue;
+    ahead += inst.aheadBehind.ahead;
+    behind += inst.aheadBehind.behind;
+    found = true;
+  }
+  return found ? { ahead, behind } : undefined;
 }
 
 // Total ahead/behind across every branch nested under a folder (at any depth), so a folder
@@ -219,7 +225,7 @@ function buildMergedTags(tags: TagInfo[]): MergedTag[] {
 }
 
 export const BranchSidebar = forwardRef<HTMLDivElement, Props>(function BranchSidebar({
-  repos, branches, tags, filter, selectedBranchFilter, activeRepoId, onFilterChange, onBranchFilterSelect, onBranchFocus,
+  repos, branches, tags, workingTreeCounts, filter, selectedBranchFilter, activeRepoId, onFilterChange, onBranchFilterSelect, onBranchFocus,
   onCheckout, onNewBranch, onMerge, onRebase, onInteractiveRebase, onRename, onDelete, onFetchRepo: _onFetchRepo, onPull, onPush, onDiffWithWorkingTree, onCompareDirectories,
   onCheckoutTag, onMergeTag, onPushTag, onDeleteTag, hidden,
 }, ref) {
@@ -347,9 +353,6 @@ export const BranchSidebar = forwardRef<HTMLDivElement, Props>(function BranchSi
   const tagFolderPaths = collectFolderPaths(buildBranchTree(mergedTags, mt => mt.name))
     .map(p => `folder:tags:${p}`);
 
-  const repoMap: Record<string, RepoDotInfo> = Object.fromEntries(repos.map(r => [r.id, { name: r.name, color: r.color }]));
-  const multiRepo = repos.length > 1;
-
   function primaryInstance(merged: MergedBranch): BranchInfo {
     return merged.instances.find(i => i.isHead) ?? merged.instances[0];
   }
@@ -404,8 +407,7 @@ export const BranchSidebar = forwardRef<HTMLDivElement, Props>(function BranchSi
           keyPrefix="folder:local"
           collapsed={collapsed}
           onToggleFolder={toggle}
-          repoMap={repoMap}
-          multiRepo={multiRepo}
+          workingTreeCounts={workingTreeCounts}
           selectedBranchFilter={selectedBranchFilter}
           contextMenu={contextMenu}
           setContextMenu={setContextMenu}
@@ -445,8 +447,6 @@ export const BranchSidebar = forwardRef<HTMLDivElement, Props>(function BranchSi
                 keyPrefix={`folder:${sectionKey}`}
                 collapsed={collapsed}
                 onToggleFolder={toggle}
-                repoMap={repoMap}
-                multiRepo={multiRepo}
                 selectedBranchFilter={selectedBranchFilter}
                 contextMenu={contextMenu}
                 setContextMenu={setContextMenu}
@@ -486,8 +486,6 @@ export const BranchSidebar = forwardRef<HTMLDivElement, Props>(function BranchSi
               keyPrefix="folder:tags"
               collapsed={collapsed}
               onToggleFolder={toggle}
-              repoMap={repoMap}
-              multiRepo={multiRepo}
               activeDetachedTags={activeDetachedTags}
               tagContextMenu={tagContextMenu}
               setTagContextMenu={setTagContextMenu}
@@ -565,10 +563,9 @@ export const BranchSidebar = forwardRef<HTMLDivElement, Props>(function BranchSi
   );
 });
 
-function BranchRow({ merged, repoMap, multiRepo, isFilterSelected, isCtxActive, onContextMenu, onClick, onDoubleClick, depth = 0, displayName }: {
+function BranchRow({ merged, workingTreeCounts, isFilterSelected, isCtxActive, onContextMenu, onClick, onDoubleClick, depth = 0, displayName }: {
   merged: MergedBranch;
-  repoMap: Record<string, RepoDotInfo>;
-  multiRepo: boolean;
+  workingTreeCounts?: Record<string, number>;
   isFilterSelected: boolean;
   isCtxActive: boolean;
   onContextMenu: (e: React.MouseEvent) => void;
@@ -577,8 +574,12 @@ function BranchRow({ merged, repoMap, multiRepo, isFilterSelected, isCtxActive, 
   depth?: number;
   displayName?: string;
 }) {
-  const { baseName, isPrimary, isHead, repoIds } = merged;
+  const { baseName, isPrimary, isHead } = merged;
   const isRemote = merged.instances[0].isRemote;
+  const aheadBehind = sumMergedAheadBehind(merged);
+  const uncommittedCount = !isRemote && isHead && workingTreeCounts
+    ? merged.instances.reduce((sum, inst) => sum + (inst.isHead ? (workingTreeCounts[inst.repoId] ?? 0) : 0), 0)
+    : 0;
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const primaryColor = primaryBranchColor();
@@ -623,20 +624,23 @@ function BranchRow({ merged, repoMap, multiRepo, isFilterSelected, isCtxActive, 
 
       <span style={styles.branchName(isHead, isPrimary, primaryColor)} title={baseName}>{displayName ?? baseName}</span>
 
-      {multiRepo && (
-        <RepoDots repoIds={repoIds} repos={repoMap} />
+      {uncommittedCount > 0 && (
+        <span style={styles.uncommittedBadge} title={l10n.t('Uncommitted Changes ({0})', uncommittedCount)}>
+          <Codicon name="diff-modified" style={{ fontSize: '11px' }} />
+          <span>{uncommittedCount}</span>
+        </span>
       )}
 
-      {merged.instances[0].aheadBehind && (merged.instances[0].aheadBehind.ahead > 0 || merged.instances[0].aheadBehind.behind > 0) && (
+      {aheadBehind && (aheadBehind.ahead > 0 || aheadBehind.behind > 0) && (
         <span style={styles.aheadBehind}>
-          {merged.instances[0].aheadBehind.ahead > 0 && <span>↑{merged.instances[0].aheadBehind.ahead}</span>}
-          {merged.instances[0].aheadBehind.behind > 0 && <span>↓{merged.instances[0].aheadBehind.behind}</span>}
+          {aheadBehind.ahead > 0 && <span title={l10n.t('Commits ahead')}>↑{aheadBehind.ahead}</span>}
+          {aheadBehind.behind > 0 && <span title={l10n.t('Commits behind')}>↓{aheadBehind.behind}</span>}
         </span>
       )}
 
       {!isRemote && merged.instances.some(i => i.upstreamGone) && (
         <span style={styles.orphanBadge} title={l10n.t('Remote branch no longer exists (likely deleted after a merge)')}>
-          <Codicon name="cloud-offline" style={{ fontSize: '12px' }} />
+          <Codicon name="debug-disconnect" style={{ fontSize: '12px' }} />
         </span>
       )}
     </div>
@@ -696,15 +700,14 @@ function SectionHeader({ icon, label, count, sectionKey, collapsed, onToggleSect
 // branches merged into one alphabetical-by-name list.
 function BranchList({
   merged, keyPrefix, collapsed, onToggleFolder,
-  repoMap, multiRepo, selectedBranchFilter, contextMenu, setContextMenu,
+  workingTreeCounts, selectedBranchFilter, contextMenu, setContextMenu,
   primaryInstance, focusInstance, onBranchFocus, onBranchFilterSelect, forceExpanded,
 }: {
   merged: MergedBranch[];
   keyPrefix: string;
   collapsed: Set<SectionKey>;
   onToggleFolder: (key: SectionKey) => void;
-  repoMap: Record<string, RepoDotInfo>;
-  multiRepo: boolean;
+  workingTreeCounts?: Record<string, number>;
   selectedBranchFilter: string;
   contextMenu: { merged: MergedBranch; x: number; y: number } | null;
   setContextMenu: (v: { merged: MergedBranch; x: number; y: number } | null) => void;
@@ -722,8 +725,7 @@ function BranchList({
       merged={m}
       depth={depth}
       displayName={m.baseName.split('/').pop()}
-      repoMap={repoMap}
-      multiRepo={multiRepo}
+      workingTreeCounts={workingTreeCounts}
       isFilterSelected={selectedBranchFilter === primaryInstance(m).name}
       isCtxActive={contextMenu?.merged.baseName === m.baseName}
       onContextMenu={(e) => {
@@ -750,10 +752,7 @@ function BranchList({
         onToggleFolder={onToggleFolder}
         renderLeaf={renderLeaf}
         getLeafName={m => m.baseName.split('/').pop() ?? m.baseName}
-        getRepoIds={m => m.repoIds}
-        getAheadBehind={m => m.instances[0].aheadBehind}
-        repoMap={repoMap}
-        multiRepo={multiRepo}
+        getAheadBehind={sumMergedAheadBehind}
         forceExpanded={forceExpanded}
       />
     </>
@@ -764,14 +763,12 @@ function BranchList({
 // merged into one alphabetical-by-name list at each level.
 function TagList({
   mergedTags, keyPrefix, collapsed, onToggleFolder,
-  repoMap, multiRepo, activeDetachedTags, tagContextMenu, setTagContextMenu, forceExpanded,
+  activeDetachedTags, tagContextMenu, setTagContextMenu, forceExpanded,
 }: {
   mergedTags: MergedTag[];
   keyPrefix: string;
   collapsed: Set<SectionKey>;
   onToggleFolder: (key: SectionKey) => void;
-  repoMap: Record<string, RepoDotInfo>;
-  multiRepo: boolean;
   activeDetachedTags: Set<string>;
   tagContextMenu: { mergedTag: MergedTag; x: number; y: number } | null;
   setTagContextMenu: (v: { mergedTag: MergedTag; x: number; y: number } | null) => void;
@@ -783,8 +780,6 @@ function TagList({
       mergedTag={mt}
       depth={depth}
       displayName={mt.name.split('/').pop()}
-      repoMap={repoMap}
-      multiRepo={multiRepo}
       isActive={activeDetachedTags.has(mt.name)}
       isCtxActive={tagContextMenu?.mergedTag.name === mt.name}
       onContextMenu={(e) => {
@@ -804,23 +799,17 @@ function TagList({
       onToggleFolder={onToggleFolder}
       renderLeaf={renderLeaf}
       getLeafName={mt => mt.name.split('/').pop() ?? mt.name}
-      getRepoIds={mt => mt.repoIds}
-      repoMap={repoMap}
-      multiRepo={multiRepo}
       forceExpanded={forceExpanded}
     />
   );
 }
 
-function FolderRow({ name, fullPath, depth, collapsed, onToggle, repoIds, repoMap, multiRepo, aheadBehind }: {
+function FolderRow({ name, fullPath, depth, collapsed, onToggle, aheadBehind }: {
   name: string;
   fullPath: string;
   depth: number;
   collapsed: boolean;
   onToggle: () => void;
-  repoIds: string[];
-  repoMap: Record<string, RepoDotInfo>;
-  multiRepo: boolean;
   aheadBehind?: { ahead: number; behind: number };
 }) {
   const [hovered, setHovered] = useState(false);
@@ -840,9 +829,6 @@ function FolderRow({ name, fullPath, depth, collapsed, onToggle, repoIds, repoMa
       <span style={styles.chevron}>{collapsed ? '▶' : '▼'}</span>
       <Codicon name={collapsed ? 'folder' : 'folder-opened'} style={styles.branchIcon(false, false, primaryBranchColor())} />
       <span style={styles.folderName} title={fullPath}>{name}</span>
-      {multiRepo && (
-        <RepoDots repoIds={repoIds} repos={repoMap} />
-      )}
       {aheadBehind && (aheadBehind.ahead > 0 || aheadBehind.behind > 0) && (
         <span style={styles.aheadBehind} title={l10n.t('{0} to push, {1} to pull (total for branches in this folder)', aheadBehind.ahead, aheadBehind.behind)}>
           {aheadBehind.ahead > 0 && <span>↑{aheadBehind.ahead}</span>}
@@ -857,7 +843,7 @@ function FolderRow({ name, fullPath, depth, collapsed, onToggle, repoIds, repoMa
 // into one alphabetically-sorted-by-name list (like a typical file explorer), each level
 // indented by `depth`. Pinned branches (current / main) are handled by the caller, which
 // omits them from the tree entirely and renders them above it instead.
-function BranchTree<T>({ node, depth, keyPrefix, collapsedKeys, onToggleFolder, renderLeaf, getLeafName, getRepoIds, getAheadBehind, repoMap, multiRepo, forceExpanded }: {
+function BranchTree<T>({ node, depth, keyPrefix, collapsedKeys, onToggleFolder, renderLeaf, getLeafName, getAheadBehind, forceExpanded }: {
   node: BranchTreeFolder<T>;
   depth: number;
   keyPrefix: string;
@@ -865,10 +851,7 @@ function BranchTree<T>({ node, depth, keyPrefix, collapsedKeys, onToggleFolder, 
   onToggleFolder: (key: SectionKey) => void;
   renderLeaf: (leaf: T, depth: number) => React.ReactNode;
   getLeafName: (leaf: T) => string;
-  getRepoIds: (leaf: T) => string[];
   getAheadBehind?: (leaf: T) => { ahead: number; behind: number } | undefined;
-  repoMap: Record<string, RepoDotInfo>;
-  multiRepo: boolean;
   // While searching, folders holding a match must stay visible regardless of their saved
   // collapsed state — the user is looking for a result, not browsing the tree.
   forceExpanded?: boolean;
@@ -896,9 +879,6 @@ function BranchTree<T>({ node, depth, keyPrefix, collapsedKeys, onToggleFolder, 
               depth={depth}
               collapsed={isCollapsed}
               onToggle={() => onToggleFolder(key)}
-              repoIds={collectRepoIds(folder, getRepoIds)}
-              repoMap={repoMap}
-              multiRepo={multiRepo}
               aheadBehind={getAheadBehind ? collectAheadBehind(folder, getAheadBehind) : undefined}
             />
             {!isCollapsed && (
@@ -910,10 +890,7 @@ function BranchTree<T>({ node, depth, keyPrefix, collapsedKeys, onToggleFolder, 
                 onToggleFolder={onToggleFolder}
                 renderLeaf={renderLeaf}
                 getLeafName={getLeafName}
-                getRepoIds={getRepoIds}
                 getAheadBehind={getAheadBehind}
-                repoMap={repoMap}
-                multiRepo={multiRepo}
                 forceExpanded={forceExpanded}
               />
             )}
@@ -924,10 +901,8 @@ function BranchTree<T>({ node, depth, keyPrefix, collapsedKeys, onToggleFolder, 
   );
 }
 
-function TagRow({ mergedTag, repoMap, multiRepo, isActive, isCtxActive, onContextMenu, depth = 0, displayName }: {
+function TagRow({ mergedTag, isActive, isCtxActive, onContextMenu, depth = 0, displayName }: {
   mergedTag: MergedTag;
-  repoMap: Record<string, RepoDotInfo>;
-  multiRepo: boolean;
   isActive: boolean;
   isCtxActive: boolean;
   onContextMenu: (e: React.MouseEvent) => void;
@@ -953,23 +928,20 @@ function TagRow({ mergedTag, repoMap, multiRepo, isActive, isCtxActive, onContex
       <span style={styles.chevronSpacer} />
       <Codicon name="tag" style={styles.branchIcon(false, isActive, primaryColor)} />
       <span style={styles.branchName(isActive, false, primaryColor)} title={mergedTag.name}>{displayName ?? mergedTag.name}</span>
-      {multiRepo && (
-        <RepoDots repoIds={mergedTag.repoIds} repos={repoMap} />
-      )}
     </div>
   );
 }
 
 function useClampedPosition(x: number, y: number) {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number; maxHeight?: number }>({ left: x, top: y });
+  const [pos, setPos] = useState<{ left: number; top: number; maxHeight?: number; ready: boolean }>({ left: x, top: y, ready: false });
   useLayoutEffect(() => {
     if (!ref.current) return;
     const rect = ref.current.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const margin = 4;
-    const left = rect.right > vw ? Math.max(margin, x - (rect.right - vw) - margin) : x;
+    const left = Math.max(margin, Math.min(x, vw - rect.width - margin));
     let top = y;
     let maxHeight: number | undefined;
     if (y + rect.height + margin > vh) {
@@ -981,8 +953,8 @@ function useClampedPosition(x: number, y: number) {
         maxHeight = vh - margin * 2;
       }
     }
-    setPos({ left, top, maxHeight });
-  }, []);
+    setPos({ left, top, maxHeight, ready: true });
+  }, [x, y]);
   return { ref, pos };
 }
 
@@ -1008,20 +980,6 @@ function TagContextMenu({ mergedTag, x, y, canDelete, onClose, onCheckout, onMer
   onPush: () => void;
   onDelete: () => void;
 }) {
-  const { ref, pos } = useClampedPosition(x, y);
-  useEffect(() => {
-    const onBlur = () => onClose();
-    const onMouseDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
-    const onKeyDown = (e: KeyboardEvent) => { if (isImeComposing(e)) return; if (e.key === 'Escape') onClose(); };
-    window.addEventListener('blur', onBlur);
-    document.addEventListener('mousedown', onMouseDown, true);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('blur', onBlur);
-      document.removeEventListener('mousedown', onMouseDown, true);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [onClose]);
   const items: MenuItem[] = [
     { icon: 'arrow-right', label: l10n.t('Checkout "{0}"', mergedTag.name), action: onCheckout },
     { sep: true },
@@ -1030,14 +988,7 @@ function TagContextMenu({ mergedTag, x, y, canDelete, onClose, onCheckout, onMer
     ...(canDelete ? [{ sep: true as const }, { icon: 'trash', label: l10n.t('Delete tag'), action: onDelete, danger: true }] : []),
   ];
 
-  return (
-    <>
-      <div style={styles.backdrop} onClick={onClose} />
-      <div ref={ref} style={styles.contextMenu(pos.left, pos.top, pos.maxHeight)}>
-        {items.map((item, i) => <MenuItemRow key={i} item={item} />)}
-      </div>
-    </>
-  );
+  return <BranchMenuPopup x={x} y={y} onClose={onClose} items={items} />;
 }
 
 export function BranchContextMenu({ branchName, x, y, canDelete, onClose, onCheckout, onNewBranch, onMerge, onRebase, onInteractiveRebase, onRename, onDelete, onPull, onPush, onDiffWithWorkingTree, onCompareDirectories }: {
@@ -1104,13 +1055,14 @@ export function BranchMenuPopup({ x, y, onClose, items }: {
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [onClose]);
-  return (
+  return createPortal(
     <>
       <div style={styles.backdrop} onClick={onClose} />
-      <div ref={ref} style={styles.contextMenu(pos.left, pos.top, pos.maxHeight)}>
+      <div ref={ref} style={styles.contextMenu(pos.left, pos.top, pos.maxHeight, pos.ready)} onContextMenu={e => e.preventDefault()}>
         {items.map((item, i) => <MenuItemRow key={i} item={item} />)}
       </div>
-    </>
+    </>,
+    document.body,
   );
 }
 
@@ -1296,11 +1248,19 @@ const styles = {
   }),
   aheadBehind: {
     display: 'flex',
-    gap: '2px',
+    gap: '3px',
     fontSize: '10px',
-    opacity: 0.65,
+    opacity: 0.78,
     flexShrink: 0,
   },
+  uncommittedBadge: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '2px',
+    fontSize: '10px',
+    flexShrink: 0,
+    color: 'var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d)',
+  } as React.CSSProperties,
   orphanBadge: {
     display: 'flex',
     alignItems: 'center',
@@ -1337,13 +1297,14 @@ const styles = {
   backdrop: {
     position: 'fixed' as const,
     inset: 0,
-    zIndex: 100,
+    zIndex: 9998,
   },
-  contextMenu: (x: number, y: number, maxHeight?: number): React.CSSProperties => ({
+  contextMenu: (x: number, y: number, maxHeight?: number, ready = true): React.CSSProperties => ({
     position: 'fixed',
     left: x,
     top: y,
-    zIndex: 101,
+    zIndex: 9999,
+    visibility: ready ? 'visible' : 'hidden',
     background: 'var(--vscode-menu-background)',
     border: '1px solid var(--vscode-menu-border)',
     borderRadius: '4px',

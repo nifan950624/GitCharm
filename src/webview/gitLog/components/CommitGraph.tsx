@@ -19,11 +19,10 @@ interface GraphOverlayProps {
   visibleRows: Array<{ index: number; start: number }>;
   totalHeight: number;
   graphWidth: number;
-  offsetX?: number;
 }
 
 export const GraphOverlay = React.memo(function GraphOverlay({
-  segments, visibleRows, totalHeight, graphWidth, offsetX = 0,
+  segments, visibleRows, totalHeight, graphWidth,
 }: GraphOverlayProps) {
   if (visibleRows.length === 0) return null;
 
@@ -82,7 +81,7 @@ export const GraphOverlay = React.memo(function GraphOverlay({
 
   return (
     <svg width={graphWidth} height={totalHeight} style={{
-      position: 'absolute', top: 0, left: offsetX,
+      position: 'absolute', top: 0, left: 0,
       pointerEvents: 'none', overflow: 'visible', zIndex: 2,
     }}>
       {pathElements}
@@ -96,10 +95,9 @@ interface CommitDotProps {
   commit: LaidOutCommit;
   isSelected: boolean;
   graphWidth: number;
-  offsetX?: number;
 }
 
-export const CommitDot = React.memo(function CommitDot({ commit, isSelected, graphWidth, offsetX = 0 }: CommitDotProps) {
+export const CommitDot = React.memo(function CommitDot({ commit, isSelected, graphWidth }: CommitDotProps) {
   const dotCol = commit.lane ?? 0;
   const dotColor = commit.dotColor ?? anonymousLaneColor(dotCol);
   const dotX = laneX(dotCol);
@@ -111,7 +109,7 @@ export const CommitDot = React.memo(function CommitDot({ commit, isSelected, gra
     <svg
       width={graphWidth}
       height={ROW_HEIGHT}
-      style={{ position: 'absolute', left: offsetX, top: 0, overflow: 'hidden', zIndex: 3, pointerEvents: 'none' }}
+      style={{ position: 'absolute', left: 0, top: 0, overflow: 'hidden', zIndex: 3, pointerEvents: 'none' }}
     >
       <circle cx={dotX} cy={cy} r={haloR} fill="var(--vscode-editor-background)" />
       {isMerge && (

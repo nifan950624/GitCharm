@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import * as l10n from '@vscode/l10n';
 import { Codicon } from '../../shared/Codicon';
 
@@ -96,10 +97,11 @@ export function ContextMenu({ x, y, items, onSelect, onClose, onDismissItem, wid
 
   const openLeft = (pos?.x ?? x) > window.innerWidth * 0.6;
 
-  return (
+  return createPortal(
     <div ref={ref} style={{ ...styles.menu, ...menuStyle, ...style }}>
       <MenuRows items={items} onSelect={onSelect} onClose={onClose} onDismissItem={onDismissItem} openLeft={openLeft} />
-    </div>
+    </div>,
+    document.body,
   );
 }
 

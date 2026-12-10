@@ -461,6 +461,14 @@ export class GitLogPanelProvider implements vscode.WebviewViewProvider, vscode.D
       vscode.workspace.onDidChangeConfiguration(e => {
         if (e.affectsConfiguration('workbench.iconTheme') || e.affectsConfiguration('workbench.colorTheme')) {
           if (this.view) {
+            this.view.webview.options = {
+              ...this.view.webview.options,
+              localResourceRoots: [
+                this.extensionUri,
+                vscode.Uri.file(vscode.env.appRoot),
+                ...vscode.extensions.all.map(ext => vscode.Uri.file(ext.extensionPath)),
+              ],
+            };
             Promise.all([loadIconTheme(this.view.webview), this.getFilteredBranches(), this.getVisibleReposWithDefaultBranch()])
               .then(([iconTheme, branches, repos]) => {
                 this.post({ type: 'LOG_INIT_DATA', repos, branches, iconTheme });
@@ -828,9 +836,13 @@ export class GitLogPanelProvider implements vscode.WebviewViewProvider, vscode.D
           }
         });
 
-        const logRepoIds = msg.repoIds.length > 0
-          ? msg.repoIds.filter(id => !this.manager.getRepoMetas().find(m => m.id === id)?.isWorktree && !this.hiddenRepoIds.includes(id))
-          : this.getVisibleRepos().map(r => r.id);
+        const visibleRepos = this.getVisibleRepos();
+        const requestedRepoIds = msg.repoIds.filter(
+          id => !this.manager.getRepoMetas().find(m => m.id === id)?.isWorktree && !this.hiddenRepoIds.includes(id)
+        );
+        const logRepoIds = requestedRepoIds.length > 0
+          ? requestedRepoIds
+          : (visibleRepos.length > 0 ? [visibleRepos[0].id] : []);
 
         // Compare mode: resolve each repo's own range. An empty base means that repo's
         // local default branch, so a multi-repo log compares each repo against its own

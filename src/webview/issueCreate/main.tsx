@@ -162,7 +162,11 @@ function App() {
             disabled={!canSubmit}
             onClick={submit}
           >
-            <Codicon name={submitting ? 'loading~spin' : 'check'} style={{ fontSize: '13px' }} />
+            <Codicon
+              name={submitting ? 'loading' : 'check'}
+              className={submitting ? 'codicon-modifier-spin' : undefined}
+              style={{ fontSize: '13px' }}
+            />
             {submitting ? l10n.t('Creating…') : l10n.t('Create Issue')}
           </button>
         </div>

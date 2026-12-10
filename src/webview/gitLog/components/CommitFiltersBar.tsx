@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import type { CommitFilters } from '../store/logStore';
 import type { CompareCounts, CompareMode, CompareRange } from '../../../host/types/messages';
 import type { BranchInfo, RepoMeta, TagInfo } from '../../shared/types';
@@ -8,7 +9,6 @@ import { shortcut } from '../../shared/shortcut';
 import { dateLocale } from '../../shared/l10n';
 import { isImeComposing } from '../../shared/ime';
 import { ensureScrollbarHideStyle } from '../../shared/ScrollArea';
-import { RepoDots, type RepoDotInfo } from '../../shared/RepoDots';
 import { COMPARE_SIDE_COLORS, CompareVennIcon } from './CompareVennIcon';
 
 interface Props {
@@ -41,9 +41,11 @@ export function CommitFiltersBar({ filters, branches, tags, repos, onFilterChang
 [data-filter-chip]:hover { background: var(--vscode-toolbar-hoverBackground) !important; }`;
     if (!s.parentNode) document.head.appendChild(s);
   }, []);
-  const groupedBranches = groupByName(branches);
-  const groupedTags = groupByName(tags);
   const reposInView = filters.repoId ? repos.filter(r => r.id === filters.repoId) : repos;
+  const visibleBranches = filters.repoId ? branches.filter(b => b.repoId === filters.repoId) : branches;
+  const visibleTags = filters.repoId ? tags.filter(t => t.repoId === filters.repoId) : tags;
+  const groupedBranches = groupByName(visibleBranches);
+  const groupedTags = groupByName(visibleTags);
 
 
   return (
@@ -63,7 +65,6 @@ export function CommitFiltersBar({ filters, branches, tags, repos, onFilterChang
             compare={filters.compare}
             branches={groupedBranches}
             tags={groupedTags}
-            repos={repos}
             reposInView={reposInView}
             isLight={isLight}
             counts={compareCounts}
@@ -75,7 +76,6 @@ export function CommitFiltersBar({ filters, branches, tags, repos, onFilterChang
             value={filters.branch}
             branches={groupedBranches}
             tags={groupedTags}
-            repos={repos}
             onChange={v => onFilterChange('branch', v)}
             isLight={isLight}
           />
@@ -104,6 +104,76 @@ export function CommitFiltersBar({ filters, branches, tags, repos, onFilterChang
           onChange={v => onFilterChange('path', v)}
         />
       </div>
+  );
+}
+
+function AnchoredPopover({ anchorRef, align = 'right', gap = 4, matchAnchorWidth = false, style, onClose, children }: {
+  anchorRef: React.RefObject<HTMLElement | null>;
+  align?: 'left' | 'right';
+  gap?: number;
+  matchAnchorWidth?: boolean;
+  style?: React.CSSProperties;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const popRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; width?: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current;
+    const el = popRef.current;
+    if (!anchor || !el) return;
+    const a = anchor.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 4;
+    const w = matchAnchorWidth ? a.width : el.offsetWidth;
+    const h = el.offsetHeight;
+    const rawLeft = align === 'right' ? a.right - w : a.left;
+    const left = Math.max(margin, Math.min(rawLeft, vw - w - margin));
+    const belowTop = a.bottom + gap;
+    const top = belowTop + h + margin <= vh ? belowTop : Math.max(margin, a.top - h - gap);
+    setPos({ left, top, width: matchAnchorWidth ? a.width : undefined });
+  }, [anchorRef, align, gap, matchAnchorWidth]);
+
+  useEffect(() => {
+    function onOut(e: MouseEvent) {
+      const target = e.target as Node;
+      if (anchorRef.current?.contains(target)) return;
+      if (popRef.current?.contains(target)) return;
+      onClose();
+    }
+    const onBlur = () => onClose();
+    const onResize = () => onClose();
+    document.addEventListener('mousedown', onOut);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.removeEventListener('mousedown', onOut);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [anchorRef, onClose]);
+
+  return createPortal(
+    <div
+      ref={popRef}
+      style={{
+        ...style,
+        position: 'fixed',
+        left: pos?.left ?? 0,
+        top: pos?.top ?? 0,
+        right: 'auto',
+        bottom: 'auto',
+        marginTop: 0,
+        ...(pos?.width != null ? { width: pos.width } : null),
+        zIndex: 3000,
+        visibility: pos ? 'visible' : 'hidden',
+      }}
+    >
+      {children}
+    </div>,
+    document.body,
   );
 }
 
@@ -276,19 +346,7 @@ function TextFilterButton({ label, value, displayValue, placeholder, icon, onCha
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    function onOut(e: MouseEvent) {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
-    }
-    const onBlur = () => setOpen(false);
-    document.addEventListener('mousedown', onOut);
-    window.addEventListener('blur', onBlur);
-    return () => {
-      document.removeEventListener('mousedown', onOut);
-      window.removeEventListener('blur', onBlur);
-    };
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
 
   return (
     <div ref={wrapRef} style={styles.chipSlot}>
@@ -302,7 +360,13 @@ function TextFilterButton({ label, value, displayValue, placeholder, icon, onCha
         onClear={() => onChange('')}
       />
       {open && (
-        <div style={{ ...styles.textPopover, ...(multiline ? { width: '360px' } : null) }}>
+        <AnchoredPopover
+          anchorRef={wrapRef}
+          align="right"
+          gap={4}
+          style={{ ...styles.textPopover, ...(multiline ? { width: '360px' } : null) }}
+          onClose={close}
+        >
           <DebouncedInput
             value={value}
             placeholder={placeholder}
@@ -312,9 +376,9 @@ function TextFilterButton({ label, value, displayValue, placeholder, icon, onCha
             width={multiline ? 360 : 240}
             multiline={multiline}
             autoFocus
-            onEscape={() => setOpen(false)}
+            onEscape={close}
           />
-        </div>
+        </AnchoredPopover>
       )}
     </div>
   );
@@ -322,18 +386,14 @@ function TextFilterButton({ label, value, displayValue, placeholder, icon, onCha
 
 interface NamedRef {
   name: string;
-  repoIds: string[];
   isRemote?: boolean;
 }
 
-function groupByName(items: Array<{ name: string; repoId: string; isRemote?: boolean }>): NamedRef[] {
+function groupByName(items: Array<{ name: string; isRemote?: boolean }>): NamedRef[] {
   const map = new Map<string, NamedRef>();
   for (const item of items) {
-    const existing = map.get(item.name);
-    if (existing) {
-      if (!existing.repoIds.includes(item.repoId)) existing.repoIds.push(item.repoId);
-    } else {
-      map.set(item.name, { name: item.name, repoIds: [item.repoId], isRemote: item.isRemote });
+    if (!map.has(item.name)) {
+      map.set(item.name, { name: item.name, isRemote: item.isRemote });
     }
   }
   return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
@@ -343,11 +403,10 @@ function groupByName(items: Array<{ name: string; repoId: string; isRemote?: boo
 
 const COMPARE_MODES: readonly CompareMode[] = ['ahead', 'behind', 'both'];
 
-function CompareControls({ compare, branches, tags, repos, reposInView, isLight, counts, onChange }: {
+function CompareControls({ compare, branches, tags, reposInView, isLight, counts, onChange }: {
   compare: CompareRange;
   branches: NamedRef[];
   tags: NamedRef[];
-  repos: RepoMeta[];
   reposInView: RepoMeta[];
   isLight: boolean;
   counts: CompareCounts | null;
@@ -372,7 +431,6 @@ function CompareControls({ compare, branches, tags, repos, reposInView, isLight,
         value={compare.target}
         branches={branches}
         tags={tags}
-        repos={repos}
         onChange={target => onChange({ ...compare, target })}
         isLight={isLight}
         allLabel={l10n.t('HEAD (current branch)')}
@@ -392,7 +450,6 @@ function CompareControls({ compare, branches, tags, repos, reposInView, isLight,
         value={compare.base}
         branches={branches}
         tags={tags}
-        repos={repos}
         onChange={base => onChange({ ...compare, base })}
         isLight={isLight}
         allLabel={baseDefaultLabel}
@@ -447,11 +504,10 @@ function CompareModeButton({ mode, target, base, counts, onClick }: {
 
 /* ─── BranchTagPicker ─────────────────────────────────────────────────────── */
 
-function BranchTagPicker({ value, branches, tags, repos, onChange, width, isLight, allLabel = l10n.t('All branches & tags'), placeholder = l10n.t('Branch / Tag…'), titleText = l10n.t('Filter by branch or tag'), accentColor, compact = false }: {
+function BranchTagPicker({ value, branches, tags, onChange, width, isLight, allLabel = l10n.t('All branches & tags'), placeholder = l10n.t('Branch / Tag…'), titleText = l10n.t('Filter by branch or tag'), accentColor, compact = false }: {
   value: string;
   branches: NamedRef[];
   tags: NamedRef[];
-  repos: RepoMeta[];
   onChange: (v: string) => void;
   width?: number;
   isLight: boolean;
@@ -466,8 +522,6 @@ function BranchTagPicker({ value, branches, tags, repos, onChange, width, isLigh
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const wrapRef = useRef<HTMLDivElement>(null);
-  const repoMap: Record<string, RepoDotInfo> = Object.fromEntries(repos.map(r => [r.id, { name: r.name, color: r.color }]));
-  const multiRepo = repos.length > 1;
 
   const q = query.toLowerCase();
   const displayedBranches = q ? branches.filter(o => o.name.toLowerCase().includes(q)) : branches;
@@ -480,21 +534,7 @@ function BranchTagPicker({ value, branches, tags, repos, onChange, width, isLigh
   const buttonIcon = isTag ? 'tag' : 'git-branch';
 
   useEffect(() => { if (!open) setQuery(''); }, [open]);
-
-  useEffect(() => {
-    function onOut(e: MouseEvent) {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
-    }
-    const onBlur = () => setOpen(false);
-    if (open) {
-      document.addEventListener('mousedown', onOut);
-      window.addEventListener('blur', onBlur);
-    }
-    return () => {
-      document.removeEventListener('mousedown', onOut);
-      window.removeEventListener('blur', onBlur);
-    };
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
 
   return (
     <div ref={wrapRef} style={width ? { position: 'relative', width, maxWidth: width } : compact ? styles.chipSlot : styles.comparePicker}>
@@ -532,7 +572,14 @@ function BranchTagPicker({ value, branches, tags, repos, onChange, width, isLigh
       )}
 
       {open && (
-        <div style={compact ? { ...styles.dropdown, width: '260px', minWidth: '260px', right: 0, left: 'auto' } : styles.dropdown}>
+        <AnchoredPopover
+          anchorRef={wrapRef}
+          align={compact ? 'right' : 'left'}
+          gap={2}
+          matchAnchorWidth={!compact}
+          style={compact ? { ...styles.dropdown, width: '260px', minWidth: '260px' } : styles.dropdown}
+          onClose={close}
+        >
           <div style={styles.dropdownSearch}>
             <Codicon name="search" style={{ fontSize: '11px', opacity: 0.5, flexShrink: 0 }} />
             <input
@@ -554,7 +601,7 @@ function BranchTagPicker({ value, branches, tags, repos, onChange, width, isLigh
             {displayedLocalBranches.length > 0 && (
               <div style={styles.dropdownGroupLabel}>{l10n.t('Local Branches')}</div>
             )}
-            {displayedLocalBranches.map(({ name, repoIds, isRemote }) => (
+            {displayedLocalBranches.map(({ name, isRemote }) => (
               <div
                 key={`b:${name}`}
                 style={styles.dropdownItem(value === name)}
@@ -562,16 +609,13 @@ function BranchTagPicker({ value, branches, tags, repos, onChange, width, isLigh
               >
                 <Codicon name={isRemote ? 'cloud' : 'git-branch'} style={{ fontSize: '12px', opacity: 0.55, flexShrink: 0 }} />
                 <span style={styles.dropdownItemLabel}>{name}</span>
-                {multiRepo && (
-                  <RepoDots repoIds={repoIds} repos={repoMap} />
-                )}
                 {value === name && <Codicon name="check" style={{ fontSize: '11px', opacity: 0.8, flexShrink: 0 }} />}
               </div>
             ))}
             {displayedRemoteBranches.length > 0 && (
               <div style={styles.dropdownGroupLabel}>{l10n.t('Remote Branches')}</div>
             )}
-            {displayedRemoteBranches.map(({ name, repoIds, isRemote }) => (
+            {displayedRemoteBranches.map(({ name, isRemote }) => (
               <div
                 key={`b:${name}`}
                 style={styles.dropdownItem(value === name)}
@@ -579,16 +623,13 @@ function BranchTagPicker({ value, branches, tags, repos, onChange, width, isLigh
               >
                 <Codicon name={isRemote ? 'cloud' : 'git-branch'} style={{ fontSize: '12px', opacity: 0.55, flexShrink: 0 }} />
                 <span style={styles.dropdownItemLabel}>{name}</span>
-                {multiRepo && (
-                  <RepoDots repoIds={repoIds} repos={repoMap} />
-                )}
                 {value === name && <Codicon name="check" style={{ fontSize: '11px', opacity: 0.8, flexShrink: 0 }} />}
               </div>
             ))}
             {displayedTags.length > 0 && (
               <div style={styles.dropdownGroupLabel}>{l10n.t('Tags')}</div>
             )}
-            {displayedTags.map(({ name, repoIds }) => (
+            {displayedTags.map(({ name }) => (
               <div
                 key={`t:${name}`}
                 style={styles.dropdownItem(value === name)}
@@ -596,9 +637,6 @@ function BranchTagPicker({ value, branches, tags, repos, onChange, width, isLigh
               >
                 <Codicon name="tag" style={{ fontSize: '12px', opacity: 0.55, flexShrink: 0 }} />
                 <span style={styles.dropdownItemLabel}>{name}</span>
-                {multiRepo && (
-                  <RepoDots repoIds={repoIds} repos={repoMap} />
-                )}
                 {value === name && <Codicon name="check" style={{ fontSize: '11px', opacity: 0.8, flexShrink: 0 }} />}
               </div>
             ))}
@@ -606,7 +644,7 @@ function BranchTagPicker({ value, branches, tags, repos, onChange, width, isLigh
               <div style={styles.dropdownEmpty}>{l10n.t('No matches')}</div>
             )}
           </div>
-        </div>
+        </AnchoredPopover>
       )}
     </div>
   );
@@ -617,38 +655,36 @@ function BranchTagPicker({ value, branches, tags, repos, onChange, width, isLigh
 export function RepoTabs({ value, repos, onChange }: {
   value: string | null;
   repos: RepoMeta[];
-  onChange: (repoId: string | null) => void;
+  onChange: (repoId: string) => void;
 }) {
-  // Ctrl/Cmd+Alt+0…9 and [ / ] switch tab — kept here so they work even with the filters bar hidden.
+  const selectedId = value && repos.some(repo => repo.id === value)
+    ? value
+    : (repos[0]?.id ?? null);
+
+  // Ctrl/Cmd+Alt+1…9 and [ / ] switch tab — kept here so they work even with the filters bar hidden.
   useEffect(() => {
     if (repos.length <= 1) return;
 
     function onKeyDown(event: KeyboardEvent) {
       if (!(event.altKey && (event.ctrlKey || event.metaKey))) return;
 
-      let nextRepoId: string | null | undefined;
-      if (event.key === '0') {
-        nextRepoId = null;
-      } else if (/^[1-9]$/.test(event.key)) {
+      let nextRepoId: string | undefined;
+      if (/^[1-9]$/.test(event.key)) {
         nextRepoId = repos[Number(event.key) - 1]?.id;
       } else if (event.key === '[' || event.key === ']') {
-        const currentIndex = value
-          ? repos.findIndex(repo => repo.id === value)
-          : -1;
-        const options: Array<string | null> = [null, ...repos.map(repo => repo.id)];
-        const optionIndex = currentIndex + 1;
+        const currentIndex = Math.max(0, repos.findIndex(repo => repo.id === selectedId));
         const delta = event.key === '[' ? -1 : 1;
-        nextRepoId = options[(optionIndex + delta + options.length) % options.length];
+        nextRepoId = repos[(currentIndex + delta + repos.length) % repos.length]?.id;
       }
 
-      if (nextRepoId === undefined || nextRepoId === value) return;
+      if (nextRepoId === undefined || nextRepoId === selectedId) return;
       event.preventDefault();
       onChange(nextRepoId);
     }
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [value, onChange, repos]);
+  }, [selectedId, onChange, repos]);
 
   // With many repos (submodules) the tabs overflow. A mouse wheel only scrolls vertically,
   // which this strip can't, so turn it into horizontal scrolling — as VS Code's editor tabs
@@ -678,7 +714,7 @@ export function RepoTabs({ value, repos, onChange }: {
     tabsRef.current
       ?.querySelector<HTMLElement>('[aria-selected="true"]')
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [value, repoIdsKey]);
+  }, [selectedId, repoIdsKey]);
 
   const thumb = useHorizontalThumb(tabsRef, hasTabs, repoIdsKey);
 
@@ -687,25 +723,13 @@ export function RepoTabs({ value, repos, onChange }: {
   return (
     <div style={styles.repoTabsWrap}>
       <div ref={tabsRef} className="gitcharm-scroll-viewport" style={styles.repoTabs} role="tablist" aria-label={l10n.t('Repositories')}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={value === null}
-          style={styles.repoTab(value === null)}
-          onClick={() => onChange(null)}
-          title={l10n.t('All repositories ({0})', shortcut(['mod', 'alt'], '0'))}
-        >
-          <Codicon name="repo" style={{ fontSize: '12px', opacity: 0.65 }} />
-          <span>{l10n.t({ message: 'All', comment: ['Repository tab: show commits of all repositories'] })}</span>
-        </button>
-
         {repos.map((repo, index) => (
           <button
             key={repo.id}
             type="button"
             role="tab"
-            aria-selected={value === repo.id}
-            style={styles.repoTab(value === repo.id)}
+            aria-selected={selectedId === repo.id}
+            style={styles.repoTab(selectedId === repo.id)}
             onClick={() => onChange(repo.id)}
             title={`${repo.name}${index < 9 ? ` (${shortcut(['mod', 'alt'], String(index + 1))})` : ''}`}
           >
@@ -896,20 +920,7 @@ function DateRangePicker({ from, to, onFromChange, onToChange }: {
   const [leftYM, setLeftYM] = useState({ y: initLeft.getFullYear(), m: initLeft.getMonth() });
   const [rightYM, setRightYM] = useState({ y: initRight.getFullYear(), m: initRight.getMonth() });
 
-  // Close on outside click or window blur
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onBlur = () => setOpen(false);
-    document.addEventListener('mousedown', handler);
-    window.addEventListener('blur', onBlur);
-    return () => {
-      document.removeEventListener('mousedown', handler);
-      window.removeEventListener('blur', onBlur);
-    };
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
 
   function handleDay(date: Date) {
     const ymd = toYMD(date);
@@ -958,7 +969,7 @@ function DateRangePicker({ from, to, onFromChange, onToChange }: {
       />
 
       {open && (
-        <div style={calStyles.popup}>
+        <AnchoredPopover anchorRef={wrapRef} align="right" gap={4} style={calStyles.popup} onClose={close}>
           {/* Left calendar */}
           <div style={calStyles.calCol}>
             <div style={calStyles.navRow}>
@@ -980,7 +991,7 @@ function DateRangePicker({ from, to, onFromChange, onToChange }: {
             </div>
             <CalendarMonth year={rightYM.y} month={rightYM.m} from={fromDate} to={toDate} hovered={hovered} onDay={handleDay} onHover={setHovered} />
           </div>
-        </div>
+        </AnchoredPopover>
       )}
     </div>
   );

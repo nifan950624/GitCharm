@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { IconThemeData } from '../../../host/types/messages';
 import { Codicon } from '../../shared/Codicon';
 import { GenericFileTree, type GenericTreeFile } from '../../shared/GenericFileTree';
@@ -280,14 +281,15 @@ function FileMenu({ x, y, onClose, onShowDiff, onGetFromBranch, onShowHistory, o
     </button>
   );
 
-  return (
+  return createPortal(
     <div style={{ ...styles.menu, left, top }} onMouseDown={event => event.stopPropagation()} onContextMenu={event => event.preventDefault()}>
       {item(l10n.t('Show Diff'), 'diff', onShowDiff)}
       {item(l10n.t('Show History'), 'history', onShowHistory)}
       {onCompareDir && item(l10n.t('Compare with Another Directory…'), 'folder-opened', onCompareDir)}
       {allowGet && <div style={styles.menuSep} />}
       {allowGet && item(l10n.t('Get from Branch'), 'cloud-download', onGetFromBranch)}
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -349,7 +351,7 @@ const styles = {
   empty: { padding: '12px', fontSize: '12px', opacity: 0.6 },
   menu: {
     position: 'fixed' as const,
-    zIndex: 20,
+    zIndex: 9999,
     minWidth: '200px',
     padding: '4px 0',
     background: 'var(--vscode-menu-background)',

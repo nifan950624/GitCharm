@@ -67,6 +67,10 @@ const EXT_TO_LANG: Record<string, string> = {
   ex: 'elixir', exs: 'elixir', clj: 'clojure', cljs: 'clojure', hs: 'haskell',
   erl: 'erlang', pl: 'perl', scala: 'scala', groovy: 'groovy', proto: 'proto3',
   ps1: 'powershell', psm1: 'powershell', bat: 'bat', cmd: 'bat',
+  wxml: 'html', wxss: 'css', wxs: 'javascript',
+  axml: 'html', acss: 'css', ttml: 'html', ttss: 'css',
+  qml: 'html', qss: 'css', swan: 'html', sjs: 'javascript',
+  geojson: 'json',
 };
 
 function resolveIconName(theme: IconThemeData, name: string, isFolder: boolean, isOpen: boolean): string | null {
@@ -195,13 +199,13 @@ export async function loadIconTheme(webview: vscode.Webview): Promise<IconThemeD
     const json = stripJsonComments(raw);
 
     const iconDefinitions: Record<string, IconDef> = json.iconDefinitions ?? {};
-    const firstDef = Object.values(iconDefinitions)[0];
-    if (!firstDef) return { type: 'none' };
+    const defs = Object.values(iconDefinitions);
+    if (defs.length === 0) return { type: 'none' };
 
     const isDark = vscode.window.activeColorTheme.kind !== vscode.ColorThemeKind.Light;
     const variant = isDark ? json : mergeVariant(json, json.light ?? {});
 
-    if (isSvg(firstDef)) {
+    if (defs.some(isSvg)) {
       // SVG-based theme (Material Icon Theme, etc.)
       const svgMap: Record<string, string> = {};
 
@@ -357,10 +361,18 @@ function readString(value: unknown): string | undefined {
 function readStringMap(value: unknown): Record<string, string> | undefined {
   if (!isRecord(value)) return undefined;
 
-  const entries = Object.entries(value).filter((entry): entry is [string, string] =>
-    typeof entry[1] === 'string'
-  );
-  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+  const result: Record<string, string> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(value)) {
+    if (typeof v !== 'string') continue;
+    const lower = k.toLowerCase();
+    // Keep exact-lowercase keys authoritative if both cases appear in the same map.
+    if (k === lower || !(lower in result)) {
+      result[lower] = v;
+      count++;
+    }
+  }
+  return count > 0 ? result : undefined;
 }
 
 function readIconDefinitions(value: unknown): Record<string, IconDef> | undefined {

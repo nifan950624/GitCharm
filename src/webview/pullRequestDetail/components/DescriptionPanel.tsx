@@ -48,7 +48,11 @@ export function DescriptionPanel({ description, loading, editing, saving, saveEr
             disabled={saving || unchanged}
             onClick={() => onSave(draft.trim())}
           >
-            <Codicon name={saving ? 'loading~spin' : 'check'} style={{ fontSize: '13px' }} />
+            <Codicon
+              name={saving ? 'loading' : 'check'}
+              className={saving ? 'codicon-modifier-spin' : undefined}
+              style={{ fontSize: '13px' }}
+            />
             {saving ? l10n.t('Saving…') : l10n.t('Save')}
           </button>
         </div>

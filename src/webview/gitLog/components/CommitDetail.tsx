@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import type { CommitNode, RepoMeta, MergeParentCommit } from '../../shared/types';
 import { getVsCodeApi } from '../../shared/vscodeApi';
 import type { LogToHostMsg, HostToLogMsg, IconThemeData, CommitSelectionMode } from '../../../host/types/messages';
@@ -116,7 +117,7 @@ function FileContextMenu({ x, y, onShowDiff, onShowCombinedDiff, onEditSource, o
 
   const openLeft = (pos?.x ?? x) > window.innerWidth * 0.6;
 
-  return (
+  return createPortal(
     <div ref={menuRef} style={menuStyle} onContextMenu={e => e.preventDefault()}>
       <Item icon="diff" label={l10n.t('Show Diff')} onClick={onShowDiff} />
       <Item icon="history" label={l10n.t('Show File History')} onClick={onFileHistory} />
@@ -138,7 +139,8 @@ function FileContextMenu({ x, y, onShowDiff, onShowCombinedDiff, onEditSource, o
         <Item icon="list-tree" label={l10n.t('Reveal in Explorer')} onClick={onRevealExplorer} />
         <Item icon="folder-opened" label={l10n.t('Reveal in File Manager')} onClick={onRevealOS} />
       </Submenu>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -211,7 +213,7 @@ function DirHistoryMenu({ x, y, onShowHistory, onClose }: { x: number; y: number
     };
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
       ref={menuRef}
       onContextMenu={e => e.preventDefault()}
@@ -243,7 +245,8 @@ function DirHistoryMenu({ x, y, onShowHistory, onClose }: { x: number; y: number
         <Codicon name="history" style={{ fontSize: '13px', flexShrink: 0 }} />
         {l10n.t('Show History')}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

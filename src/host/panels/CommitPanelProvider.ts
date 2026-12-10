@@ -136,9 +136,9 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
     this.branchStatusBar = bar;
   }
 
-  handleUndockedMessage(msg: CommitToHostMsg, _provider: UndockedPanelProvider): void {
+  handleUndockedMessage(msg: CommitToHostMsg, provider: UndockedPanelProvider): void {
     this.activeReplyTarget = 'undocked';
-    this.handleMessage(msg, undefined as unknown as vscode.Webview)
+    this.handleMessage(msg, provider.webview)
       .catch(e => {
         logError('handle-message', formatGitError(e), getRawErrorDetail(e));
         if ('requestId' in msg) {
@@ -357,6 +357,14 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
     const configWatcher = vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration('workbench.iconTheme') || e.affectsConfiguration('workbench.colorTheme')) {
         if (this.view) {
+          this.view.webview.options = {
+            ...this.view.webview.options,
+            localResourceRoots: [
+              this.extensionUri,
+              vscode.Uri.file(vscode.env.appRoot),
+              ...vscode.extensions.all.map(ext => vscode.Uri.file(ext.extensionPath)),
+            ],
+          };
           loadIconTheme(this.view.webview).then(iconTheme => {
             this.manager.getAllStatuses().then(status => {
               this.post({ type: 'COMMIT_STATUS_UPDATE', repos: this.manager.getRepoMetas(), status, iconTheme });
@@ -1253,7 +1261,7 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
     }
   }
 
-  private async handleMessage(msg: CommitToHostMsg, _webview: vscode.Webview): Promise<void> {
+  private async handleMessage(msg: CommitToHostMsg, webview?: vscode.Webview): Promise<void> {
     switch (msg.type) {
       case 'COMMIT_ACTIVE_TAB': {
         this.activeTab = msg.tab;
@@ -1339,10 +1347,11 @@ export class CommitPanelProvider implements vscode.WebviewViewProvider {
       }
 
       case 'COMMIT_REQUEST_STATUS': {
+        const iconWebview = webview ?? this.view?.webview;
         const [repos, status, iconTheme] = await Promise.all([
           Promise.resolve(this.manager.getRepoMetas()),
           this.manager.getAllStatuses(),
-          this.view ? loadIconTheme(this.view.webview) : Promise.resolve(undefined),
+          iconWebview ? loadIconTheme(iconWebview) : Promise.resolve(undefined),
         ]);
         this.post({ type: 'COMMIT_STATUS_UPDATE', repos, status, iconTheme });
         this.postBranchDiff();

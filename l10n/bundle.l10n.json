@@ -1,6 +1,5 @@
 {
   "just now": "just now",
-  "In {0} repositories": "In {0} repositories",
   "Open all changes": "Open all changes",
   "Loading editor…": "Loading editor…",
   "Heading {0}": "Heading {0}",
@@ -719,13 +718,6 @@
   "Remote Branches": "Remote Branches",
   "Tags": "Tags",
   "No matches": "No matches",
-  "All repositories ({0})": "All repositories ({0})",
-  "All/Repository tab: show commits of all repositories": {
-    "message": "All",
-    "comment": [
-      "Repository tab: show commits of all repositories"
-    ]
-  },
   "Date": "Date",
   "From → To": "From → To",
   "Show File History": "Show File History",
@@ -771,6 +763,8 @@
     ]
   },
   "Click to focus branch head · Double-click to filter · Right-click for git actions": "Click to focus branch head · Double-click to filter · Right-click for git actions",
+  "Commits ahead": "Commits ahead",
+  "Commits behind": "Commits behind",
   "Remote branch no longer exists (likely deleted after a merge)": "Remote branch no longer exists (likely deleted after a merge)",
   "Expand all folders": "Expand all folders",
   "Collapse all folders": "Collapse all folders",
@@ -1000,8 +994,6 @@
   "Mark folder as Resolved": "Mark folder as Resolved",
   "Submodule: {0}": "Submodule: {0}",
   "Submodule": "Submodule",
-  "Commits ahead": "Commits ahead",
-  "Commits behind": "Commits behind",
   "Pull from remote": "Pull from remote",
   "Amend last commit": "Amend last commit",
   "1 file staged": "1 file staged",

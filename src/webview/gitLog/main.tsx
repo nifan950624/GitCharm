@@ -165,13 +165,28 @@ function App() {
       }
 
       switch (msg.type) {
-        case 'LOG_INIT_DATA':
+        case 'LOG_INIT_DATA': {
+          const prev = useLogStore.getState();
+          const wasInitialized = prev.initialized;
+          const curRepoId = prev.commitFilters.repoId;
           store.setRepos(msg.repos, msg.hasWorkspaceFolder, msg.activeProfile);
           store.setBranches(msg.branches);
           if (msg.iconTheme) store.setIconTheme(msg.iconTheme);
           if (msg.layout) setLayoutByLocation(msg.layout);
           if (msg.columns) setColumns(msg.columns);
+          const nextRepoId = msg.repos.length > 0
+            ? (curRepoId && msg.repos.some(r => r.id === curRepoId) ? curRepoId : msg.repos[0].id)
+            : null;
+          if (nextRepoId !== curRepoId) {
+            store.setCommitFilters({ repoId: nextRepoId });
+            // Initial load (repoIds: []) already resolves to the first visible repo on the host;
+            // only reload when the active repo changes after initialization (e.g. repo hidden/removed).
+            if (wasInitialized) {
+              reloadRef.current();
+            }
+          }
           break;
+        }
         case 'LOG_COLUMNS':
           setColumns(msg.columns);
           break;
@@ -530,7 +545,7 @@ function App() {
     }
   }, [reloadCommits]);
 
-  const handleRepoChange = useCallback((repoId: string | null) => {
+  const handleRepoChange = useCallback((repoId: string) => {
     store.setCommitFilters({ repoId });
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
     reloadCommits({ repoId });
@@ -546,7 +561,8 @@ function App() {
   }, [reloadCommits]);
 
   filterRepoRef.current = (repoId: string | null, branch?: string | null) => {
-    const filters: { repoId: string | null; branch?: string; compare?: null } = { repoId };
+    const resolvedRepoId = repoId ?? useLogStore.getState().repos[0]?.id ?? null;
+    const filters: { repoId: string | null; branch?: string; compare?: null } = { repoId: resolvedRepoId };
     // Revealing a branch from elsewhere in the editor means "show this branch", so it ends compare mode
     if (branch) { filters.branch = branch; filters.compare = null; }
     store.setCommitFilters(filters);
@@ -616,6 +632,13 @@ function App() {
     () => activeRepoId ? store.tags.filter(t => t.repoId === activeRepoId) : store.tags,
     [store.tags, activeRepoId]
   );
+  const workingTreeCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const [repoId, files] of Object.entries(store.workingTree)) {
+      if (files.length > 0) counts[repoId] = files.length;
+    }
+    return counts;
+  }, [store.workingTree]);
 
   const hasSelectedCommit = !!store.selectedCommit || !!commitSelection;
 
@@ -693,6 +716,7 @@ function App() {
           repos={store.repos.filter(r => !r.isWorktree)}
           branches={sidebarBranches}
           tags={sidebarTags}
+          workingTreeCounts={workingTreeCounts}
           filter={store.branchFilter}
           selectedBranchFilter={store.commitFilters.compare ? '' : store.commitFilters.branch}
           activeRepoId={store.commitFilters.repoId}
@@ -785,10 +809,8 @@ function App() {
             layout={graphLayout}
             sourceCommits={graphCommits}
             selectedHash={store.selectedCommit ? `${store.selectedCommit.hash}:${store.selectedCommit.repoId}` : null}
-            repoColors={repoColors}
             repos={store.repos}
             branches={store.branches}
-            activeRepoId={store.commitFilters.repoId}
             currentBranchByRepo={currentBranchByRepo}
             headHashByRepo={headHashByRepo}
             onSelect={(commit) => {
